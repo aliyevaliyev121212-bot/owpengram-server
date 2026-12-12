@@ -92,6 +92,7 @@ type Service interface {
 	StarGiftCollectibleAnimation(ctx context.Context, giftID int64, kind domain.StarGiftCollectibleAttributeKind, attributeID int64) ([]byte, bool, error)
 	PublishStarGiftCollectibles(ctx context.Context, req admin.PublishStarGiftCollectiblesRequest) (admin.CommandResult, error)
 	GiveStarGift(ctx context.Context, req admin.GiveStarGiftRequest) (admin.CommandResult, error)
+	GiveStarGiftBatch(ctx context.Context, req admin.GiveStarGiftBatchRequest) (admin.StarGiftBatchResult, error)
 	ImportGiftPack(ctx context.Context, req admin.ImportGiftPackRequest) (admin.CommandResult, error)
 	UploadGiftPack(ctx context.Context, req admin.UploadGiftPackRequest) (admin.CommandResult, error)
 	DeleteGiftPack(ctx context.Context, req admin.DeleteGiftPackRequest) (admin.CommandResult, error)
@@ -261,6 +262,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /v1/star-gift-catalog/{gift_id}/collectibles/{kind}/{attribute_id}/animation", s.authorized(PermissionStarGiftsCatalogRead, s.handleStarGiftCollectibleAnimation))
 	mux.HandleFunc("POST /v1/star-gift-catalog/publish-collectibles", s.authorized(PermissionStarGiftsCatalogManage, s.handlePublishStarGiftCollectibles))
 	mux.HandleFunc("POST /v1/star-gift-catalog/give", s.authorized(PermissionStarGiftsIssue, s.handleGiveStarGift))
+	mux.HandleFunc("POST /v1/star-gift-catalog/give-batch", s.authorized(PermissionStarGiftsBatchIssue, s.handleGiveStarGiftBatch))
 	mux.HandleFunc("POST /v1/gift-packs/upload", s.authorized(PermissionStarGiftsCatalogManage, s.handleUploadGiftPack))
 	mux.HandleFunc("POST /v1/gift-packs/delete", s.authorized(PermissionStarGiftsCatalogManage, s.handleDeleteGiftPack))
 	mux.HandleFunc("GET /v1/gift-packs", s.authorized(PermissionStarGiftsCatalogRead, s.handleGiftPacks))
@@ -1301,6 +1303,23 @@ func (s *Server) handleGiveStarGift(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.svc.GiveStarGift(r.Context(), req)
 	writeCommandResult(w, result, err)
+}
+
+func (s *Server) handleGiveStarGiftBatch(w http.ResponseWriter, r *http.Request) {
+	var req admin.GiveStarGiftBatchRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// Scoped-token identity is resolved by the server, never accepted from JSON.
+	if actor := principalName(r.Context()); actor != "" {
+		req.Actor = actor
+	}
+	result, err := s.svc.GiveStarGiftBatch(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) handleEmojiAnimation(w http.ResponseWriter, r *http.Request) {
