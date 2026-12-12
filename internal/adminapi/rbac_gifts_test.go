@@ -41,6 +41,11 @@ func (s *captureGiftGrantService) GiveStarGift(_ context.Context, req admin.Give
 	return admin.CommandResult{Message: "captured"}, nil
 }
 
+func (s *captureGiftGrantService) GiveStarGiftBatch(_ context.Context, req admin.GiveStarGiftBatchRequest) (admin.StarGiftBatchResult, error) {
+	s.actor = req.Actor
+	return admin.StarGiftBatchResult{Status: "completed", RecipientCount: len(req.RecipientUserIDs)}, nil
+}
+
 
 func TestStarGiftScopedPermissionsAreSeparated(t *testing.T) {
 	tests := []struct {
@@ -212,4 +217,33 @@ func TestScopedGiftCatalogAndPackWritesUseTokenActor(t *testing.T) {
 			}
 		})
 	}
+
+func TestStarGiftBatchRouteRequiresBatchIssuePermission(t *testing.T) {
+	svc := &captureGiftGrantService{}
+	srv := &Server{
+		token: "master",
+		scoped: []ScopedToken{{Name: "single-gift-operator", Token: "single", Permissions: []string{PermissionStarGiftsIssue}}},
+		svc: svc,
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/star-gift-catalog/give-batch", strings.NewReader(`{"command_id":"batch-1","actor":"spoofed","reason":"campaign","recipient_user_ids":[1001,1002],"gift_id":"7"}`))
+	req.Header.Set("Authorization", "Bearer single")
+	rec := httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status=%d body=%s, want 403", rec.Code, rec.Body.String())
+	}
+
+	srv.scoped = []ScopedToken{{Name: "batch-operator", Token: "batch", Permissions: []string{PermissionStarGiftsBatchIssue}}}
+	req = httptest.NewRequest(http.MethodPost, "/v1/star-gift-catalog/give-batch", strings.NewReader(`{"command_id":"batch-1","actor":"spoofed","reason":"campaign","recipient_user_ids":[1001,1002],"gift_id":"7"}`))
+	req.Header.Set("Authorization", "Bearer batch")
+	rec = httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s, want 200", rec.Code, rec.Body.String())
+	}
+	if svc.actor != "batch-operator" {
+		t.Fatalf("actor=%q, want server-resolved scoped-token identity", svc.actor)
+	}
+}
+
 }
