@@ -1847,6 +1847,7 @@ func run(logger *zap.Logger) error {
 		Broadcast:              broadcastService,
 		Rating:                 ratingService,
 		StarGifts:              starGiftsService,
+		StarGiftBatchHistory:   postgres.NewAdminStarGiftBatchStore(pool),
 		GiftPacks:              giftPackLibrary,
 	})
 	// The RPC edge owns the tg.* projection cache and the standard non-PTS

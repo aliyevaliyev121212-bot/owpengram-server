@@ -197,6 +197,17 @@ const (
 	CodeCustomVerificationInvalid         = "CUSTOM_VERIFICATION_INVALID"
 )
 
+type StarGiftBatchHistoryItem struct {
+	UserID int64
+	ChildCommandID string
+	Status string
+	Error string
+}
+
+type StarGiftBatchHistoryStore interface {
+	SaveStarGiftBatch(ctx context.Context, commandID, actor string, giftID int64, reason, status string, fingerprint []byte, items []StarGiftBatchHistoryItem) error
+}
+
 type CommandRepository interface {
 	BeginCommand(ctx context.Context, cmd domain.AdminCommand) (domain.AdminCommand, bool, error)
 	FinishCommand(ctx context.Context, commandID string, status domain.AdminCommandStatus, resultJSON []byte, errorText string) (domain.AdminCommand, error)
@@ -563,6 +574,7 @@ type Dependencies struct {
 	// StarGifts is the catalog-authoring slice only -- see
 	// StarGiftCatalogService's doc comment.
 	StarGifts StarGiftCatalogService
+	StarGiftBatchHistory StarGiftBatchHistoryStore
 	// GiftPacks is the operator's uploaded-pack shelf, which holds archives
 	// and never touches the catalog by itself.
 	GiftPacks GiftPackLibrary
@@ -597,6 +609,7 @@ type Service struct {
 	broadcast              BroadcastService
 	rating                 AccountRatingService
 	starGifts              StarGiftCatalogService
+	starGiftBatchHistory   StarGiftBatchHistoryStore
 	giftPacks              GiftPackLibrary
 	now                    func() time.Time
 }
@@ -687,6 +700,9 @@ func (s *Service) Configure(deps Dependencies) *Service {
 	}
 	if deps.StarGifts != nil {
 		s.starGifts = deps.StarGifts
+	}
+	if deps.StarGiftBatchHistory != nil {
+		s.starGiftBatchHistory = deps.StarGiftBatchHistory
 	}
 	if deps.GiftPacks != nil {
 		s.giftPacks = deps.GiftPacks

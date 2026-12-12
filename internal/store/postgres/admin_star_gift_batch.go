@@ -1,0 +1,92 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"telesrv/internal/admin"
+)
+
+// AdminStarGiftBatchStore persists the final outcome of an operator-issued
+// batch. Individual child commands remain the source of truth for delivery
+// idempotency; this table is the searchable batch-level audit projection.
+type AdminStarGiftBatchStore struct {
+	pool *pgxpool.Pool
+}
+
+func NewAdminStarGiftBatchStore(pool *pgxpool.Pool) *AdminStarGiftBatchStore {
+	return &AdminStarGiftBatchStore{pool: pool}
+}
+
+func (s *AdminStarGiftBatchStore) SaveStarGiftBatch(
+	ctx context.Context,
+	commandID, actor string,
+	giftID int64,
+	reason, status string,
+	fingerprint []byte,
+	items []admin.StarGiftBatchHistoryItem,
+) error {
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("admin star gift batch store is not configured")
+	}
+	if len(fingerprint) != 32 || len(items) == 0 || len(items) > admin.MaxStarGiftBatchRecipients {
+		return fmt.Errorf("invalid star gift batch history record")
+	}
+
+	var succeeded, failed int
+	for _, item := range items {
+		switch item.Status {
+		case "succeeded":
+			succeeded++
+		case "failed":
+			failed++
+		default:
+			return fmt.Errorf("invalid star gift batch item status %q", item.Status)
+		}
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin star gift batch history transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	_, err = tx.Exec(ctx, `
+INSERT INTO admin_star_gift_batches (
+    batch_id, creator, gift_id, request_fingerprint, reason, status,
+    recipient_count, succeeded_count, failed_count, sold_out_count,
+    started_at, completed_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, now(), now())
+ON CONFLICT (batch_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    succeeded_count = EXCLUDED.succeeded_count,
+    failed_count = EXCLUDED.failed_count,
+    completed_at = now()
+WHERE admin_star_gift_batches.request_fingerprint = EXCLUDED.request_fingerprint
+  AND admin_star_gift_batches.creator = EXCLUDED.creator
+`, commandID, actor, giftID, fingerprint, reason, status, len(items), succeeded, failed)
+	if err != nil {
+		return fmt.Errorf("save star gift batch header: %w", err)
+	}
+
+	for _, item := range items {
+		_, err = tx.Exec(ctx, `
+INSERT INTO admin_star_gift_batch_items (
+    batch_id, recipient_user_id, child_command_id, status, attempt_count, error_code
+) VALUES ($1, $2, $3, $4, 1, NULLIF($5, ''))
+ON CONFLICT (batch_id, recipient_user_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    error_code = EXCLUDED.error_code,
+    updated_at = now()
+`, commandID, item.UserID, item.ChildCommandID, item.Status, item.Error)
+		if err != nil {
+			return fmt.Errorf("save star gift batch recipient %d: %w", item.UserID, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit star gift batch history: %w", err)
+	}
+	return nil
+}

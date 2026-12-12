@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -121,6 +122,27 @@ func (s *Service) GiveStarGiftBatch(ctx context.Context, req GiveStarGiftBatchRe
 			out.Status = "partial"
 		} else {
 			out.Status = "failed"
+		}
+	}
+	if !req.DryRun && s.starGiftBatchHistory != nil {
+		items := make([]StarGiftBatchHistoryItem, 0, len(out.Items))
+		for _, item := range out.Items {
+			status := "succeeded"
+			if item.Error != "" || item.Result.Status == "failed" { status = "failed" }
+			items = append(items, StarGiftBatchHistoryItem{UserID: item.UserID, ChildCommandID: starGiftBatchChildCommandID(req.CommandID, item.UserID), Status: status, Error: item.Error})
+		}
+		fingerprintInput := struct {
+			GiftID int64
+			Recipients []int64
+			HideName bool
+			Message string
+			Upgrade bool
+			Model, Pattern, Backdrop int64
+		}{req.GiftID, req.RecipientUserIDs, req.HideName, req.Message, req.Upgrade, req.ModelAttributeID, req.PatternAttributeID, req.BackdropAttributeID}
+		encoded, _ := json.Marshal(fingerprintInput)
+		fingerprint := sha256.Sum256(encoded)
+		if err := s.starGiftBatchHistory.SaveStarGiftBatch(ctx, req.CommandID, req.Actor, req.GiftID, req.Reason, out.Status, fingerprint[:], items); err != nil {
+			return out, fmt.Errorf("gifts processed but batch history could not be saved: %w", err)
 		}
 	}
 	return out, nil
