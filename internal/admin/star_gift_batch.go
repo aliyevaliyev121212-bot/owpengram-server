@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // MaxStarGiftBatchRecipients is the hard server-side cap for one manual batch.
@@ -59,8 +60,9 @@ func (s *Service) GiveStarGiftBatch(ctx context.Context, req GiveStarGiftBatchRe
 	if len(req.RecipientUserIDs) == 0 || len(req.RecipientUserIDs) > MaxStarGiftBatchRecipients {
 		return StarGiftBatchResult{}, fmt.Errorf("recipient_user_ids must contain between 1 and %d users", MaxStarGiftBatchRecipients)
 	}
-	if req.CommandID == "" {
-		return StarGiftBatchResult{}, fmt.Errorf("command_id is required")
+	req.CommandID = strings.TrimSpace(req.CommandID)
+	if req.CommandID == "" || len(req.CommandID) > maxCommandIDLength {
+		return StarGiftBatchResult{}, fmt.Errorf("command_id is required and must be <= %d bytes", maxCommandIDLength)
 	}
 	seen := make(map[int64]struct{}, len(req.RecipientUserIDs))
 	for _, id := range req.RecipientUserIDs {
