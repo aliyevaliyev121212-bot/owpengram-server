@@ -5,6 +5,7 @@ import { StaticLottie } from "../components/StaticLottie";
 import { Alert, PageFrame } from "../components/ui";
 import type { StarGiftCatalogRow } from "../types";
 import { GiveGiftForm } from "./GiveGiftForm";
+import { GiveGiftBatchForm } from "./GiveGiftBatchForm";
 
 // Give Gifts: pick a catalog gift from the grid on the left, send it on the
 // right. Delivery is free and comes from the system account (777000).
@@ -15,6 +16,7 @@ export function GiveGiftsPage() {
   const [selected, setSelected] = useState<StarGiftCatalogRow | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"single" | "batch">("single");
 
   async function load() {
     setBusy(true);
@@ -93,7 +95,15 @@ export function GiveGiftsPage() {
         </section>
         <section className="give-panel">
           {selected ? (
-            <GiveGiftForm key={selected.GiftID} gift={selected} onDone={() => void load()} />
+            <>
+              <div className="give-seg" role="group" aria-label={"Delivery mode"}>
+                <button type="button" className={mode === "single" ? "active" : ""} onClick={() => setMode("single")}>{"Single"}</button>
+                <button type="button" className={mode === "batch" ? "active" : ""} onClick={() => setMode("batch")}>{"Batch (up to 50)"}</button>
+              </div>
+              {mode === "single"
+                ? <GiveGiftForm key={selected.GiftID} gift={selected} onDone={() => void load()} />
+                : <GiveGiftBatchForm key={selected.GiftID} gift={selected} onDone={() => void load()} />}
+            </>
           ) : (
             <div className="give-panel-empty">
               <Gift width={28} height={28} />
