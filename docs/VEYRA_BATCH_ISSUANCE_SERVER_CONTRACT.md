@@ -115,3 +115,9 @@ The existing one-recipient collectible grant path was inspected before batch wir
 - Added an API test that submits a forged actor field and asserts that the scoped-token identity is recorded instead.
 
 These changes harden single-recipient grants; they do not yet implement batch execution or batch history.
+
+## Scoped operator attribution coverage
+
+The admin HTTP layer now resolves the actor from the authenticated scoped-token principal for every gift mutation route: catalog create/enable/sort, collectible revision publish, one-off gift grant, and gift-pack upload/delete/import. Caller-supplied JSON or multipart metadata cannot override that actor for scoped tokens. The unrestricted master token keeps its existing explicit actor workflow.
+
+Regression tests cover the one-off grant, catalog enable/sort, and gift-pack delete/import JSON routes. Multipart create/publish/upload paths receive the same actor override in their handlers; full integration tests for those upload paths remain to be added.
