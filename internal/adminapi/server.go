@@ -1288,6 +1288,10 @@ func (s *Server) handleGiveStarGift(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	// Scoped-token identity is server-resolved and cannot be spoofed by a JSON actor field.
+	if actor := principalName(r.Context()); actor != "" {
+		req.Actor = actor
+	}
 	result, err := s.svc.GiveStarGift(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
