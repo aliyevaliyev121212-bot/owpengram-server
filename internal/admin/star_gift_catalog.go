@@ -550,6 +550,7 @@ func (s *Service) GiveStarGift(ctx context.Context, req GiveStarGiftRequest) (Co
 			Message:             req.Message,
 			Upgrade:             req.Upgrade,
 			CommandKey:          "admin-gift:" + req.CommandID,
+			Date:                int(s.now().Unix()),
 			ModelAttributeID:    req.ModelAttributeID,
 			PatternAttributeID:  req.PatternAttributeID,
 			BackdropAttributeID: req.BackdropAttributeID,
