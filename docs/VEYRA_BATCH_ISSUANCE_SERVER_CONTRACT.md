@@ -1,7 +1,7 @@
 # VEYRA batch collectible issuance: server integration contract
 
 Date: 2026-12-12
-Status: implementation contract; no runtime code changed in this commit.
+Status: contract plus initial persistence migration and dedicated batch permission scaffold; batch HTTP handlers and execution service are not yet implemented.
 
 ## Verified source seams
 
@@ -35,7 +35,8 @@ The final confirmation request must use the same batch ID and exactly the same n
 
 - Accept 1–50 unique positive user IDs per request. Channel recipients are excluded from collectible batch issuance.
 - Require explicit `confirm=true` and a non-empty reason for execution; dry-run never issues.
-- Require a SUPER ADMIN authorization permission checked server-side. A UI-only hidden control is not authorization.
+- Require the dedicated `stargifts.batch.issue` permission checked server-side; grant it only to the trusted SUPER ADMIN principal. A UI-only hidden control is not authorization.
+- Keep `stargifts.batch.read` separate from `stargifts.batch.issue`; neither implies the other.
 - Do not accept sender ID from the client; use the official system account.
 - No Stars debit, purchase, payment form, marketplace listing, or TON operation is part of this endpoint.
 
@@ -91,3 +92,16 @@ The SUPER ADMIN page should provide: gift/revision and remaining-supply preview;
 ## Explicit implementation boundary
 
 This contract does not claim that a batch endpoint, job tables, worker, or SUPER ADMIN screen already exist. It is the concrete integration design for adding them without weakening the existing per-gift transactional and idempotency guarantees.
+
+
+## Implementation progress (2026-12-12)
+
+Committed initial PostgreSQL persistence migration:
+- `deploy/migrations/20261212120000_admin_star_gift_batches.up.sql`
+- `deploy/migrations/20261212120000_admin_star_gift_batches.down.sql`
+
+The migration creates durable batch and per-recipient item tables, unique child command IDs, status constraints, counts, timestamps, and recent-history indexes. It does not issue gifts.
+
+Added the separate admin permission constant `stargifts.batch.issue`; existing `stargifts.batch.read` remains independent. RBAC unit coverage verifies that single-gift issue permission does not imply batch issue, and batch issue does not imply history read.
+
+Still required before activation: migration execution/verification, admin service and store interfaces, request normalization/fingerprinting, durable item processing with child command IDs, GET history endpoints, route-level authorization tests, and the SUPER ADMIN UI. No batch gift has been issued by this work.
