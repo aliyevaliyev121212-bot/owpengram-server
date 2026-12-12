@@ -12,6 +12,7 @@ export function GiveGiftBatchForm({ gift, onDone }: { gift: StarGiftCatalogRow; 
   const [result, setResult] = useState<StarGiftBatchResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [executionCommandID, setExecutionCommandID] = useState("");
 
   const ids = useMemo(() => rawIDs.split(/[\s,;]+/).map((value) => value.trim()).filter(Boolean), [rawIDs]);
   const uniqueIDs = new Set(ids);
@@ -29,6 +30,7 @@ export function GiveGiftBatchForm({ gift, onDone }: { gift: StarGiftCatalogRow; 
   function invalidate() {
     setResult(null);
     setError("");
+    setExecutionCommandID("");
   }
 
   async function run(confirm: boolean) {
@@ -40,10 +42,13 @@ export function GiveGiftBatchForm({ gift, onDone }: { gift: StarGiftCatalogRow; 
       setError("Enter an operation reason for the audit log");
       return;
     }
+    const commandID = confirm ? (executionCommandID || `gift-batch-${crypto.randomUUID()}`) : "";
+    if (confirm && !executionCommandID) setExecutionCommandID(commandID);
     setBusy(true);
     setError("");
     try {
       const data = await api.giveStarGiftBatch({
+        command_id: commandID,
         recipient_user_ids: ids,
         gift_id: gift.GiftID,
         hide_name: hideName,
@@ -52,7 +57,10 @@ export function GiveGiftBatchForm({ gift, onDone }: { gift: StarGiftCatalogRow; 
         confirm
       });
       setResult(data);
-      if (confirm && data.failed_count === 0) onDone?.();
+      if (confirm && data.failed_count === 0) {
+        setExecutionCommandID("");
+        onDone?.();
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
