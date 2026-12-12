@@ -86,3 +86,36 @@ func TestStarGiftRoutesRejectScopedTokenWithoutRequiredPermission(t *testing.T) 
 		})
 	}
 }
+
+func TestStarGiftBatchPermissionIsSeparateFromSingleGiftIssue(t *testing.T) {
+	srv := &Server{
+		token: "master",
+		scoped: []ScopedToken{
+			{Name: "single-issuer", Token: "single", Permissions: []string{PermissionStarGiftsIssue}},
+			{Name: "batch-issuer", Token: "batch", Permissions: []string{PermissionStarGiftsBatchIssue}},
+		},
+	}
+	for _, tt := range []struct {
+		name string
+		token string
+		required string
+		want int
+	}{
+		{name: "single issue cannot run batch", token: "single", required: PermissionStarGiftsBatchIssue, want: http.StatusForbidden},
+		{name: "batch issue cannot read history unless granted", token: "batch", required: PermissionStarGiftsBatchRead, want: http.StatusForbidden},
+		{name: "batch issue is accepted", token: "batch", required: PermissionStarGiftsBatchIssue, want: http.StatusNoContent},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := srv.authorized(tt.required, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+			if rec.Code != tt.want {
+				t.Fatalf("status=%d body=%s, want %d", rec.Code, rec.Body.String(), tt.want)
+			}
+		})
+	}
+}
