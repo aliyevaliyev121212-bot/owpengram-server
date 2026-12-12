@@ -521,6 +521,10 @@ func (fakeService) GiveStarGift(_ context.Context, req admin.GiveStarGiftRequest
 	return admin.CommandResult{CommandID: req.CommandID, Status: "completed", DryRun: req.DryRun}, nil
 }
 
+func (fakeService) GiveStarGiftBatch(_ context.Context, req admin.GiveStarGiftBatchRequest) (admin.StarGiftBatchResult, error) {
+	return admin.StarGiftBatchResult{Status: "completed", RecipientCount: len(req.RecipientUserIDs), SucceededCount: len(req.RecipientUserIDs)}, nil
+}
+
 func (fakeService) ImportGiftPack(_ context.Context, req admin.ImportGiftPackRequest) (admin.CommandResult, error) {
 	return admin.CommandResult{CommandID: req.CommandID, Status: "completed", DryRun: req.DryRun}, nil
 }

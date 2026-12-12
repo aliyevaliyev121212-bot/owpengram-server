@@ -1427,3 +1427,100 @@ func TestDeleteCollectibleUsernameCommand(t *testing.T) {
 		t.Fatalf("delete of invalid name = nil error, want rejection")
 	}
 }
+
+
+type batchGiftCatalogStub struct {
+	StarGiftCatalogService
+	grants []domain.AdminStarGiftGrant
+	failUserID int64
+}
+
+func (s *batchGiftCatalogStub) GiftByID(_ context.Context, id int64) (domain.StarGift, bool, error) {
+	return domain.StarGift{ID: id, Title: "Batch test gift", Stars: 10}, true, nil
+}
+
+func (s *batchGiftCatalogStub) GrantUnique(_ context.Context, req domain.AdminStarGiftGrant) (domain.AdminStarGiftGrantResult, error) {
+	s.grants = append(s.grants, req)
+	if req.Recipient.ID == s.failUserID {
+		return domain.AdminStarGiftGrantResult{}, errors.New("simulated delivery failure")
+	}
+	return domain.AdminStarGiftGrantResult{}, nil
+}
+
+func TestGiveStarGiftBatchIsBoundedAndIdempotent(t *testing.T) {
+	ctx := context.Background()
+	catalog := &batchGiftCatalogStub{}
+	svc := NewService(Dependencies{
+		Commands:  newMemoryCommandRepo(),
+		StarGifts: catalog,
+		Now:       fixedNow,
+	})
+	req := GiveStarGiftBatchRequest{
+		CommandMeta: CommandMeta{CommandID: "batch-test-01", Actor: "ops", Reason: "giveaway"},
+		RecipientUserIDs: []int64{101, 202, 303},
+		GiftID: 7,
+	}
+	first, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil {
+		t.Fatalf("first batch: %v", err)
+	}
+	if first.Status != "completed" || first.SucceededCount != 3 || first.FailedCount != 0 || len(catalog.grants) != 3 {
+		t.Fatalf("first result=%+v grants=%d", first, len(catalog.grants))
+	}
+	for i, grant := range catalog.grants {
+		if grant.Recipient.ID != req.RecipientUserIDs[i] || grant.GiftID != req.GiftID {
+			t.Fatalf("grant[%d]=%+v", i, grant)
+		}
+	}
+
+	replay, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil {
+		t.Fatalf("replay batch: %v", err)
+	}
+	if replay.SucceededCount != 3 || len(catalog.grants) != 3 {
+		t.Fatalf("replay=%+v grants=%d, want no duplicate grants", replay, len(catalog.grants))
+	}
+	for i, item := range replay.Items {
+		if !item.Result.AlreadyExecuted {
+			t.Fatalf("replay item[%d]=%+v, want already_executed", i, item)
+		}
+	}
+
+	tooMany := req
+	tooMany.CommandID = "batch-too-many"
+	tooMany.RecipientUserIDs = make([]int64, MaxStarGiftBatchRecipients+1)
+	for i := range tooMany.RecipientUserIDs {
+		tooMany.RecipientUserIDs[i] = int64(i + 1)
+	}
+	if _, err := svc.GiveStarGiftBatch(ctx, tooMany); err == nil {
+		t.Fatal("batch with more than 50 recipients succeeded")
+	}
+	if len(catalog.grants) != 3 {
+		t.Fatalf("invalid batch changed grants: %d", len(catalog.grants))
+	}
+}
+
+
+func TestGiveStarGiftBatchReplayKeepsFailedRecipientsFailed(t *testing.T) {
+	ctx := context.Background()
+	catalog := &batchGiftCatalogStub{failUserID: 202}
+	svc := NewService(Dependencies{Commands: newMemoryCommandRepo(), StarGifts: catalog, Now: fixedNow})
+	req := GiveStarGiftBatchRequest{
+		CommandMeta: CommandMeta{CommandID: "batch-failed-replay", Actor: "ops", Reason: "test failure replay"},
+		RecipientUserIDs: []int64{101, 202}, GiftID: 7,
+	}
+	first, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil { t.Fatalf("first batch: %v", err) }
+	if first.SucceededCount != 1 || first.FailedCount != 1 || first.Status != "partial" {
+		t.Fatalf("first result=%+v", first)
+	}
+	replay, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil { t.Fatalf("replay batch: %v", err) }
+	if replay.SucceededCount != 1 || replay.FailedCount != 1 || replay.Status != "partial" {
+		t.Fatalf("replay misclassified a previously failed recipient: %+v", replay)
+	}
+	if replay.Items[1].Error == "" || replay.Items[1].Result.Status != "failed" || !replay.Items[1].Result.AlreadyExecuted {
+		t.Fatalf("failed replay item=%+v", replay.Items[1])
+	}
+	if len(catalog.grants) != 2 { t.Fatalf("replay issued another grant; grant calls=%d", len(catalog.grants)) }
+}

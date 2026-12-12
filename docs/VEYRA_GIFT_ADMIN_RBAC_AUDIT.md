@@ -1,54 +1,52 @@
 # VEYRA gift admin authorization audit
 
 Date: 2026-12-12
-Status: source-level finding and required change; no permissions or runtime behavior changed here.
+Status: gift RBAC extension and synchronous batch-issue endpoint implemented on the feature branch; not merged or deployed.
 
-## Verified current behavior
+## Permissions
 
-The admin API already has scoped bearer-token RBAC in `internal/adminapi/rbac.go`.
+The admin API supports scoped bearer-token RBAC in `internal/adminapi/rbac.go`.
 
-- The master `TELESRV_ADMIN_API_TOKEN` receives wildcard permission `*`.
-- Scoped tokens receive only the permissions explicitly listed in their configuration.
-- `authenticated(handler)` is an alias for `authorized(PermissionAll, handler)`; it therefore requires unrestricted wildcard rights, not merely a valid token.
-- Missing permission returns HTTP 403 with stable code `FORBIDDEN`.
+- `stargifts.catalog.read`
+- `stargifts.catalog.manage`
+- `stargifts.issue`
+- `stargifts.batch.issue`
+- `stargifts.batch.read`
 
-The Star Gift routes in `internal/adminapi/server.go` currently use `authenticated(...)`, including:
-- create catalog entry;
-- enable/disable and sort order;
-- publish collectible attributes;
-- give a gift;
-- upload/delete/import gift packs;
-- read catalog and collectible previews.
+The master `TELESRV_ADMIN_API_TOKEN` retains wildcard access. Scoped tokens receive only explicitly configured permissions. Missing permission returns HTTP 403. The batch issue endpoint uses `authorized(PermissionStarGiftsBatchIssue, ...)`; ordinary single-gift issue remains a separate permission path.
 
-Consequently a scoped token cannot use these routes, even if it is intended for gift operations. Only the master token (or a scoped token explicitly granted `*`) can access them.
+## Batch issue endpoint
 
-## VEYRA RBAC extension required
+`POST /v1/star-gift-catalog/give-batch`
 
-Do not hand the unrestricted master token to ordinary operators or a browser panel. Introduce explicit least-privilege permissions, for example:
+The endpoint:
+- accepts between 1 and 50 unique positive recipient user IDs;
+- requires a valid gift ID and command metadata;
+- derives the actor from the authenticated server principal rather than trusting a caller-supplied actor;
+- checks the dedicated `stargifts.batch.issue` permission;
+- executes each recipient through the existing `GiveStarGift` service path;
+- derives deterministic child command IDs from the parent command ID and recipient ID, preserving per-recipient audit and idempotency;
+- returns a result for each recipient and continues processing when an individual recipient fails.
 
-- `stargifts.catalog.read`: catalog, gift detail, collectible preview and animation reads.
-- `stargifts.catalog.manage`: create/edit catalog entries, enable/disable, sort, upload/import/delete gift packs, publish collectible revisions.
-- `stargifts.issue`: issue a gift to one recipient and execute a batch.
-- `stargifts.batch.read`: inspect batch history and recipient outcomes.
+The admin gateway exposes the batch action behind its existing gift-management permission. The web admin has a single/batch mode, dry-run, confirmation, audit reason, and per-recipient results.
 
-The eventual batch execution route must use `authorized(PermissionStarGiftsIssue, ...)`; batch read routes must use `authorized(PermissionStarGiftsBatchRead, ...)`. Do not use `authenticated` for the new feature, because that forces wildcard access and defeats scoped SUPER ADMIN/operator roles.
+## Tests and CI
 
-For a real SUPER ADMIN role, resolve the role from trusted server-side identity/authorization state. Never accept a JSON field such as `role: "SUPER_ADMIN"` as proof of authority. A scoped token permission is the current repository's actual authorization primitive; UI visibility is not authorization.
+The feature branch includes a route test proving that the batch permission is required, that a single-gift permission alone is insufficient, and that actor spoofing is ignored. Service tests cover the 50-recipient bound and replay with the same parent command ID.
 
-## Important implementation detail
+The GitHub Actions workflow now runs:
+- `go test ./internal/admin ./internal/adminapi`
+- `go test ./internal/store/postgres`
+- `npm ci && npm run build` in `cmd/telesrv-admin/web`
 
-The current `GiveStarGift` service calls `runCommand` and records the actor/reason/command metadata. New batch items should call that existing service path with deterministic per-recipient child command IDs, while the batch endpoint independently checks `stargifts.issue`. The batch controller must not bypass the normal audit/idempotency boundary.
+## Known limitations — not yet implemented
 
-## Security tests required
+- Batch execution is synchronous and sequential; there is no background queue/worker.
+- The existing `admin_star_gift_batches` migration is not yet wired into the batch service. There is no durable batch-level history or recovery screen.
+- The parent command ID is held in the web form's component state; reloading the page loses it. Per-recipient idempotency applies when retrying with the same parent ID.
+- The UI does not yet offer a dedicated retry-failed-recipients action.
+- The web build check was added to CI and is pending its first result on this branch.
 
-- valid scoped token without gift permissions receives 403 on issue and manage routes;
-- catalog-read token can read but cannot mutate or issue;
-- catalog-manage token can publish catalog data but cannot issue gifts;
-- issue permission does not grant unrelated admin access;
-- master token retains existing behavior;
-- caller identity and actor are audited from trusted request context, not spoofable UI fields;
-- batch retries preserve per-recipient idempotency.
+## Release status
 
-## Scope
-
-This is a verified gap analysis, not a claim that VEYRA permissions or a batch endpoint are already implemented. Existing upstream behavior is intentionally unchanged until the dedicated permissions and tests are added.
+This work is on the draft feature PR and has not been merged, deployed, or validated in a production environment. No APK has been built from this change.

@@ -817,6 +817,23 @@ export type StarGiftCatalogRow = {
 
 export type StarGiftCatalogListResponse = { rows: StarGiftCatalogRow[] };
 
+export type StarGiftBatchItemResult = {
+  user_id: string;
+  result: CommandResult;
+  error?: string;
+};
+
+export type StarGiftBatchResult = {
+  status: "dry_run" | "completed" | "partial" | "failed" | string;
+  recipient_count: number;
+  succeeded_count: number;
+  failed_count: number;
+  items: StarGiftBatchItemResult[];
+};
+export type StarGiftBatchHistoryItem = { recipient_user_id: string; status: string; attempt_count: number; gift_instance_id?: string | null; error_code?: string | null; };
+export type StarGiftBatchHistoryRow = { batch_id: string; creator: string; gift_id: string; reason: string; status: string; recipient_count: number; succeeded_count: number; failed_count: number; sold_out_count: number; created_at: string; items: StarGiftBatchHistoryItem[]; };
+export type StarGiftBatchHistoryResponse = { rows: StarGiftBatchHistoryRow[] };
+
 export type StarGiftCollectibleAttributeRow = {
   id: string;
   kind: "model" | "pattern" | "backdrop";
