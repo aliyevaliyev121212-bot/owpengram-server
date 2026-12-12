@@ -62,6 +62,11 @@ const (
 	// PermissionPremiumManage guards grants, revocations and refunds. It is kept
 	// separate from Stars grants because a Premium refund mutates both ledgers.
 	PermissionPremiumManage = "premium.manage"
+	// Star gift permissions separate catalog access from issuance.
+	PermissionStarGiftsCatalogRead   = "stargifts.catalog.read"
+	PermissionStarGiftsCatalogManage = "stargifts.catalog.manage"
+	PermissionStarGiftsIssue          = "stargifts.issue"
+	PermissionStarGiftsBatchRead      = "stargifts.batch.read"
 	// PermissionBotTokenRead is intentionally narrower than unrestricted admin
 	// access because it reveals a live credential.
 	PermissionBotTokenRead = "bots.token.read"
