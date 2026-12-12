@@ -35,9 +35,13 @@ func (s *AdminStarGiftBatchStore) SaveStarGiftBatch(
 		return fmt.Errorf("invalid star gift batch history record")
 	}
 
+	if status != "running" && status != "partial" && status != "completed" && status != "failed" {
+		return fmt.Errorf("invalid star gift batch status %q", status)
+	}
 	var succeeded, failed int
 	for _, item := range items {
 		switch item.Status {
+		case "queued":
 		case "succeeded":
 			succeeded++
 		case "failed":
@@ -58,12 +62,13 @@ INSERT INTO admin_star_gift_batches (
     batch_id, creator, gift_id, request_fingerprint, reason, status,
     recipient_count, succeeded_count, failed_count, sold_out_count,
     started_at, completed_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, now(), now())
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, now(), CASE WHEN $6 = 'running' THEN NULL ELSE now() END)
 ON CONFLICT (batch_id) DO UPDATE SET
     status = EXCLUDED.status,
     succeeded_count = EXCLUDED.succeeded_count,
     failed_count = EXCLUDED.failed_count,
-    completed_at = now()
+    started_at = COALESCE(admin_star_gift_batches.started_at, now()),
+    completed_at = CASE WHEN EXCLUDED.status = 'running' THEN NULL ELSE now() END
 WHERE admin_star_gift_batches.request_fingerprint = EXCLUDED.request_fingerprint
   AND admin_star_gift_batches.creator = EXCLUDED.creator
 `, commandID, actor, giftID, fingerprint, reason, status, len(items), succeeded, failed)
@@ -78,9 +83,10 @@ WHERE admin_star_gift_batches.request_fingerprint = EXCLUDED.request_fingerprint
 		_, err = tx.Exec(ctx, `
 INSERT INTO admin_star_gift_batch_items (
     batch_id, recipient_user_id, child_command_id, status, attempt_count, error_code
-) VALUES ($1, $2, $3, $4, 1, NULLIF($5, ''))
+) VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'queued' THEN 0 ELSE 1 END, NULLIF($5, ''))
 ON CONFLICT (batch_id, recipient_user_id) DO UPDATE SET
     status = EXCLUDED.status,
+    attempt_count = EXCLUDED.attempt_count,
     error_code = EXCLUDED.error_code,
     updated_at = now()
 `, commandID, item.UserID, item.ChildCommandID, item.Status, item.Error)
