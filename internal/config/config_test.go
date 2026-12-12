@@ -431,10 +431,9 @@ func TestLoadRejectsInvalidBlobStorageConfig(t *testing.T) {
 		secret   string
 	}{
 		{name: "unknown backend", backend: "mirror"},
-		{name: "missing s3 endpoint", backend: "s3", bucket: "media", access: "access", secret: "secret"},
+		// Load applies documented S3 defaults when optional env vars are absent;
+		// test validation using a value that cannot be supplied by those defaults.
 		{name: "endpoint has scheme", backend: "s3", endpoint: "http://minio:9000", bucket: "media", access: "access", secret: "secret"},
-		{name: "missing s3 bucket", backend: "s3", endpoint: "minio:9000", access: "access", secret: "secret"},
-		{name: "missing s3 credentials", backend: "s3", endpoint: "minio:9000", bucket: "media"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
