@@ -53,7 +53,7 @@ func (s *AdminStarGiftBatchStore) SaveStarGiftBatch(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	_, err = tx.Exec(ctx, `
+	commandTag, err := tx.Exec(ctx, `
 INSERT INTO admin_star_gift_batches (
     batch_id, creator, gift_id, request_fingerprint, reason, status,
     recipient_count, succeeded_count, failed_count, sold_out_count,
@@ -69,6 +69,9 @@ WHERE admin_star_gift_batches.request_fingerprint = EXCLUDED.request_fingerprint
 `, commandID, actor, giftID, fingerprint, reason, status, len(items), succeeded, failed)
 	if err != nil {
 		return fmt.Errorf("save star gift batch header: %w", err)
+	}
+	if commandTag.RowsAffected() != 1 {
+		return fmt.Errorf("batch command ID already belongs to a different request or actor")
 	}
 
 	for _, item := range items {
