@@ -28,3 +28,14 @@ jobs:
 
       - name: Run PostgreSQL gift store tests
         run: go test ./internal/store/postgres
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cmd/telesrv-admin/web/package-lock.json
+
+      - name: Build admin web UI
+        working-directory: cmd/telesrv-admin/web
+        run: npm ci && npm run build
