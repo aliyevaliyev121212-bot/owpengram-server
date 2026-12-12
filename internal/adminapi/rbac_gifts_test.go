@@ -13,6 +13,27 @@ import (
 type captureGiftGrantService struct {
 	Service
 	request admin.GiveStarGiftRequest
+	actor string
+}
+
+func (s *captureGiftGrantService) SetStarGiftCatalogEnabled(_ context.Context, req admin.SetStarGiftCatalogEnabledRequest) (admin.CommandResult, error) {
+	s.actor = req.Actor
+	return admin.CommandResult{Message: "captured"}, nil
+}
+
+func (s *captureGiftGrantService) SetStarGiftCatalogSortOrder(_ context.Context, req admin.SetStarGiftCatalogSortOrderRequest) (admin.CommandResult, error) {
+	s.actor = req.Actor
+	return admin.CommandResult{Message: "captured"}, nil
+}
+
+func (s *captureGiftGrantService) DeleteGiftPack(_ context.Context, req admin.DeleteGiftPackRequest) (admin.CommandResult, error) {
+	s.actor = req.Actor
+	return admin.CommandResult{Message: "captured"}, nil
+}
+
+func (s *captureGiftGrantService) ImportGiftPack(_ context.Context, req admin.ImportGiftPackRequest) (admin.CommandResult, error) {
+	s.actor = req.Actor
+	return admin.CommandResult{Message: "captured"}, nil
 }
 
 func (s *captureGiftGrantService) GiveStarGift(_ context.Context, req admin.GiveStarGiftRequest) (admin.CommandResult, error) {
@@ -156,5 +177,39 @@ func TestScopedGiftIssuerCannotSpoofAuditActor(t *testing.T) {
 	}
 	if capture.request.Actor != "veyra-super-admin" {
 		t.Fatalf("actor=%q, want scoped token identity", capture.request.Actor)
+	}
+}
+
+func TestScopedGiftCatalogAndPackWritesUseTokenActor(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		body string
+	}{
+		{name: "catalog enabled", path: "/v1/star-gift-catalog/set-enabled", body: `{"command_id":"c1","actor":"forged","reason":"test","gift_id":"7","enabled":true}`},
+		{name: "catalog sort", path: "/v1/star-gift-catalog/set-sort-order", body: `{"command_id":"c2","actor":"forged","reason":"test","gift_id":"7","sort_order":2}`},
+		{name: "pack delete", path: "/v1/gift-packs/delete", body: `{"command_id":"c3","actor":"forged","reason":"test","pack_id":"pack-a"}`},
+		{name: "pack import", path: "/v1/gift-packs/import", body: `{"command_id":"c4","actor":"forged","reason":"test","pack_id":"pack-a"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			capture := &captureGiftGrantService{}
+			srv := &Server{
+				token: "master",
+				scoped: []ScopedToken{{Name: "veyra-super-admin", Token: "gift-token", Permissions: []string{PermissionStarGiftsCatalogManage}}},
+				svc: capture,
+			}
+			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+			req.Header.Set("Authorization", "Bearer gift-token")
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			srv.routes().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+			if capture.actor != "veyra-super-admin" {
+				t.Fatalf("actor=%q, want scoped token identity", capture.actor)
+			}
+		})
 	}
 }
