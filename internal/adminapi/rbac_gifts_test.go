@@ -58,3 +58,31 @@ func TestStarGiftMasterTokenRetainsAllPermissions(t *testing.T) {
 		t.Fatalf("status=%d called=%v body=%s", rec.Code, called, rec.Body.String())
 	}
 }
+
+func TestStarGiftRoutesRejectScopedTokenWithoutRequiredPermission(t *testing.T) {
+	srv := &Server{
+		token: "master",
+		scoped: []ScopedToken{{
+			Name: "catalog-reader", Token: "reader",
+			Permissions: []string{PermissionStarGiftsCatalogRead},
+		}},
+	}
+	tests := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodPost, path: "/v1/star-gift-catalog/give"},
+		{method: http.MethodPost, path: "/v1/star-gift-catalog/create"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req.Header.Set("Authorization", "Bearer reader")
+			rec := httptest.NewRecorder()
+			srv.routes().ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status=%d body=%s, want 403", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
