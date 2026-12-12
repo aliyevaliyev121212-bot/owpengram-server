@@ -877,6 +877,7 @@ func (s *Server) handleCreateStarGiftCatalogEntry(w http.ResponseWriter, r *http
 	}
 	req.FileName = header.Filename
 	req.Data = data
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.CreateStarGiftCatalogEntry(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -886,6 +887,7 @@ func (s *Server) handleSetStarGiftCatalogEnabled(w http.ResponseWriter, r *http.
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.SetStarGiftCatalogEnabled(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -895,6 +897,7 @@ func (s *Server) handleSetStarGiftCatalogSortOrder(w http.ResponseWriter, r *htt
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.SetStarGiftCatalogSortOrder(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -1187,6 +1190,7 @@ func (s *Server) handlePublishStarGiftCollectibles(w http.ResponseWriter, r *htt
 			return
 		}
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.PublishStarGiftCollectibles(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -1231,6 +1235,7 @@ func (s *Server) handleUploadGiftPack(w http.ResponseWriter, r *http.Request) {
 	if req.FileName == "" && header != nil {
 		req.FileName = header.Filename
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.UploadGiftPack(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -1240,6 +1245,7 @@ func (s *Server) handleDeleteGiftPack(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.DeleteGiftPack(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -1249,6 +1255,7 @@ func (s *Server) handleImportGiftPack(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if actor := principalName(r.Context()); actor != "" { req.Actor = actor }
 	result, err := s.svc.ImportGiftPack(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
