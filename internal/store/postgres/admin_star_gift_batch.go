@@ -85,10 +85,25 @@ INSERT INTO admin_star_gift_batch_items (
     batch_id, recipient_user_id, child_command_id, status, attempt_count, error_code
 ) VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'queued' THEN 0 ELSE 1 END, NULLIF($5, ''))
 ON CONFLICT (batch_id, recipient_user_id) DO UPDATE SET
-    status = EXCLUDED.status,
-    attempt_count = EXCLUDED.attempt_count,
-    error_code = EXCLUDED.error_code,
-    updated_at = now()
+    -- A retry starts by persisting the full recipient list as queued. Never
+    -- let that initialization erase a result already recorded for a child
+    -- command: the deterministic child command ID makes that result durable.
+    status = CASE
+        WHEN EXCLUDED.status = 'queued' THEN admin_star_gift_batch_items.status
+        ELSE EXCLUDED.status
+    END,
+    attempt_count = CASE
+        WHEN EXCLUDED.status = 'queued' THEN admin_star_gift_batch_items.attempt_count
+        ELSE GREATEST(admin_star_gift_batch_items.attempt_count, EXCLUDED.attempt_count)
+    END,
+    error_code = CASE
+        WHEN EXCLUDED.status = 'queued' THEN admin_star_gift_batch_items.error_code
+        ELSE EXCLUDED.error_code
+    END,
+    updated_at = CASE
+        WHEN EXCLUDED.status = 'queued' THEN admin_star_gift_batch_items.updated_at
+        ELSE now()
+    END
 `, commandID, item.UserID, item.ChildCommandID, item.Status, item.Error)
 		if err != nil {
 			return fmt.Errorf("save star gift batch recipient %d: %w", item.UserID, err)
