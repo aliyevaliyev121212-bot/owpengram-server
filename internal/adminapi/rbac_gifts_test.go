@@ -217,6 +217,7 @@ func TestScopedGiftCatalogAndPackWritesUseTokenActor(t *testing.T) {
 			}
 		})
 	}
+}
 
 func TestStarGiftBatchRouteRequiresBatchIssuePermission(t *testing.T) {
 	svc := &captureGiftGrantService{}
@@ -246,4 +247,3 @@ func TestStarGiftBatchRouteRequiresBatchIssuePermission(t *testing.T) {
 	}
 }
 
-}
