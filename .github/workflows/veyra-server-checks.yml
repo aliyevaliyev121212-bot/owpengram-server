@@ -2,17 +2,18 @@ name: VEYRA server checks
 
 on:
   push:
-    branches: [main]
+    branches: [veyra/bootstrap]
   pull_request:
+    branches: [veyra/bootstrap]
 
 permissions:
   contents: read
 
 jobs:
-  gift-admin-tests:
-    name: Gift admin and RBAC tests
+  server-unit-tests:
+    name: Server configuration and commerce unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -23,8 +24,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run admin and gift API tests
-        run: go test ./internal/admin ./internal/adminapi
+      - name: Test configuration and core commerce services
+        run: |
+          go test ./internal/config
+          go test ./internal/app/stars
+          go test ./internal/app/stargifts
+          go test ./internal/app/premium
 
-      - name: Run PostgreSQL gift store tests
+      - name: Test admin and gift API
+        run: |
+          go test ./internal/admin ./internal/adminapi
+
+      - name: Test PostgreSQL store
         run: go test ./internal/store/postgres
