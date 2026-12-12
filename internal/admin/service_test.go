@@ -1432,6 +1432,7 @@ func TestDeleteCollectibleUsernameCommand(t *testing.T) {
 type batchGiftCatalogStub struct {
 	StarGiftCatalogService
 	grants []domain.AdminStarGiftGrant
+	failUserID int64
 }
 
 func (s *batchGiftCatalogStub) GiftByID(_ context.Context, id int64) (domain.StarGift, bool, error) {
@@ -1440,6 +1441,9 @@ func (s *batchGiftCatalogStub) GiftByID(_ context.Context, id int64) (domain.Sta
 
 func (s *batchGiftCatalogStub) GrantUnique(_ context.Context, req domain.AdminStarGiftGrant) (domain.AdminStarGiftGrantResult, error) {
 	s.grants = append(s.grants, req)
+	if req.Recipient.ID == s.failUserID {
+		return domain.AdminStarGiftGrantResult{}, errors.New("simulated delivery failure")
+	}
 	return domain.AdminStarGiftGrantResult{}, nil
 }
 
@@ -1496,3 +1500,27 @@ func TestGiveStarGiftBatchIsBoundedAndIdempotent(t *testing.T) {
 	}
 }
 
+
+func TestGiveStarGiftBatchReplayKeepsFailedRecipientsFailed(t *testing.T) {
+	ctx := context.Background()
+	catalog := &batchGiftCatalogStub{failUserID: 202}
+	svc := NewService(Dependencies{Commands: newMemoryCommandRepo(), StarGifts: catalog, Now: fixedNow})
+	req := GiveStarGiftBatchRequest{
+		CommandMeta: CommandMeta{CommandID: "batch-failed-replay", Actor: "ops", Reason: "test failure replay"},
+		RecipientUserIDs: []int64{101, 202}, GiftID: 7,
+	}
+	first, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil { t.Fatalf("first batch: %v", err) }
+	if first.SucceededCount != 1 || first.FailedCount != 1 || first.Status != "partial" {
+		t.Fatalf("first result=%+v", first)
+	}
+	replay, err := svc.GiveStarGiftBatch(ctx, req)
+	if err != nil { t.Fatalf("replay batch: %v", err) }
+	if replay.SucceededCount != 1 || replay.FailedCount != 1 || replay.Status != "partial" {
+		t.Fatalf("replay misclassified a previously failed recipient: %+v", replay)
+	}
+	if replay.Items[1].Error == "" || replay.Items[1].Result.Status != "failed" || !replay.Items[1].Result.AlreadyExecuted {
+		t.Fatalf("failed replay item=%+v", replay.Items[1])
+	}
+	if len(catalog.grants) != 2 { t.Fatalf("replay issued another grant; grant calls=%d", len(catalog.grants)) }
+}
