@@ -1,10 +1,25 @@
 package adminapi
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"telesrv/internal/admin"
 )
+
+type captureGiftGrantService struct {
+	Service
+	request admin.GiveStarGiftRequest
+}
+
+func (s *captureGiftGrantService) GiveStarGift(_ context.Context, req admin.GiveStarGiftRequest) (admin.CommandResult, error) {
+	s.request = req
+	return admin.CommandResult{Message: "captured"}, nil
+}
+
 
 func TestStarGiftScopedPermissionsAreSeparated(t *testing.T) {
 	tests := []struct {
@@ -117,5 +132,29 @@ func TestStarGiftBatchPermissionIsSeparateFromSingleGiftIssue(t *testing.T) {
 				t.Fatalf("status=%d body=%s, want %d", rec.Code, rec.Body.String(), tt.want)
 			}
 		})
+	}
+}
+
+func TestScopedGiftIssuerCannotSpoofAuditActor(t *testing.T) {
+	capture := &captureGiftGrantService{}
+	srv := &Server{
+		token: "master",
+		scoped: []ScopedToken{{
+			Name: "veyra-super-admin", Token: "gift-token",
+			Permissions: []string{PermissionStarGiftsIssue},
+		}},
+		svc: capture,
+	}
+	body := strings.NewReader(`{"command_id":"gift-1","actor":"forged-admin","reason":"test grant","gift_id":"9000000000000001","user_id":"42","upgrade":true}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/star-gift-catalog/give", body)
+	req.Header.Set("Authorization", "Bearer gift-token")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if capture.request.Actor != "veyra-super-admin" {
+		t.Fatalf("actor=%q, want scoped token identity", capture.request.Actor)
 	}
 }
