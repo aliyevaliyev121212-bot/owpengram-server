@@ -76,74 +76,62 @@ func (s *Service) GiveStarGiftBatch(ctx context.Context, req GiveStarGiftBatchRe
 		seen[id] = struct{}{}
 	}
 
+	fingerprintInput := struct {
+		GiftID int64
+		Recipients []int64
+		HideName bool
+		Message string
+		Upgrade bool
+		Model, Pattern, Backdrop int64
+	}{req.GiftID, req.RecipientUserIDs, req.HideName, req.Message, req.Upgrade, req.ModelAttributeID, req.PatternAttributeID, req.BackdropAttributeID}
+	encoded, _ := json.Marshal(fingerprintInput)
+	fingerprint := sha256.Sum256(encoded)
+
 	out := StarGiftBatchResult{
 		Status: "completed",
 		RecipientCount: len(req.RecipientUserIDs),
 		Items: make([]StarGiftBatchItemResult, 0, len(req.RecipientUserIDs)),
 	}
-	if req.DryRun {
-		out.Status = "dry_run"
+	if req.DryRun { out.Status = "dry_run" }
+
+	persist := func(batchStatus string) error {
+		if req.DryRun || s.starGiftBatchHistory == nil { return nil }
+		completed := make(map[int64]StarGiftBatchItemResult, len(out.Items))
+		for _, item := range out.Items { completed[item.UserID] = item }
+		history := make([]StarGiftBatchHistoryItem, 0, len(req.RecipientUserIDs))
+		for _, userID := range req.RecipientUserIDs {
+			item, ok := completed[userID]
+			status, message := "queued", ""
+			if ok {
+				status = "succeeded"
+				if item.Error != "" || item.Result.Status == "failed" { status, message = "failed", item.Error }
+			}
+			history = append(history, StarGiftBatchHistoryItem{UserID: userID, ChildCommandID: starGiftBatchChildCommandID(req.CommandID, userID), Status: status, Error: message})
+		}
+		return s.starGiftBatchHistory.SaveStarGiftBatch(ctx, req.CommandID, req.Actor, req.GiftID, req.Reason, batchStatus, fingerprint[:], history)
 	}
+	if err := persist("running"); err != nil { return out, fmt.Errorf("could not initialize gift batch history: %w", err) }
+
 	for _, userID := range req.RecipientUserIDs {
 		child := GiveStarGiftRequest{
-			CommandMeta: CommandMeta{
-				CommandID: starGiftBatchChildCommandID(req.CommandID, userID),
-				Actor: req.Actor,
-				Reason: req.Reason,
-				DryRun: req.DryRun,
-			},
-			UserID: userID,
-			GiftID: req.GiftID,
-			HideName: req.HideName,
-			Message: req.Message,
-			Upgrade: req.Upgrade,
-			ModelAttributeID: req.ModelAttributeID,
-			PatternAttributeID: req.PatternAttributeID,
-			BackdropAttributeID: req.BackdropAttributeID,
+			CommandMeta: CommandMeta{CommandID: starGiftBatchChildCommandID(req.CommandID, userID), Actor: req.Actor, Reason: req.Reason, DryRun: req.DryRun},
+			UserID: userID, GiftID: req.GiftID, HideName: req.HideName, Message: req.Message, Upgrade: req.Upgrade,
+			ModelAttributeID: req.ModelAttributeID, PatternAttributeID: req.PatternAttributeID, BackdropAttributeID: req.BackdropAttributeID,
 		}
 		result, err := s.GiveStarGift(ctx, child)
 		item := StarGiftBatchItemResult{UserID: userID, Result: result}
 		if err != nil || result.Status == "failed" {
 			item.Error = result.Error
-			if err != nil {
-				item.Error = err.Error()
-			}
-			if item.Error == "" {
-				item.Error = "recipient command previously failed"
-			}
+			if err != nil { item.Error = err.Error() }
+			if item.Error == "" { item.Error = "recipient command previously failed" }
 			out.FailedCount++
-		} else {
-			out.SucceededCount++
-		}
+		} else { out.SucceededCount++ }
 		out.Items = append(out.Items, item)
+		if err := persist("running"); err != nil { return out, fmt.Errorf("gift processed but recipient history could not be saved: %w", err) }
 	}
 	if out.FailedCount > 0 {
-		if out.SucceededCount > 0 {
-			out.Status = "partial"
-		} else {
-			out.Status = "failed"
-		}
+		if out.SucceededCount > 0 { out.Status = "partial" } else { out.Status = "failed" }
 	}
-	if !req.DryRun && s.starGiftBatchHistory != nil {
-		items := make([]StarGiftBatchHistoryItem, 0, len(out.Items))
-		for _, item := range out.Items {
-			status := "succeeded"
-			if item.Error != "" || item.Result.Status == "failed" { status = "failed" }
-			items = append(items, StarGiftBatchHistoryItem{UserID: item.UserID, ChildCommandID: starGiftBatchChildCommandID(req.CommandID, item.UserID), Status: status, Error: item.Error})
-		}
-		fingerprintInput := struct {
-			GiftID int64
-			Recipients []int64
-			HideName bool
-			Message string
-			Upgrade bool
-			Model, Pattern, Backdrop int64
-		}{req.GiftID, req.RecipientUserIDs, req.HideName, req.Message, req.Upgrade, req.ModelAttributeID, req.PatternAttributeID, req.BackdropAttributeID}
-		encoded, _ := json.Marshal(fingerprintInput)
-		fingerprint := sha256.Sum256(encoded)
-		if err := s.starGiftBatchHistory.SaveStarGiftBatch(ctx, req.CommandID, req.Actor, req.GiftID, req.Reason, out.Status, fingerprint[:], items); err != nil {
-			return out, fmt.Errorf("gifts processed but batch history could not be saved: %w", err)
-		}
-	}
+	if err := persist(out.Status); err != nil { return out, fmt.Errorf("gifts processed but final batch history could not be saved: %w", err) }
 	return out, nil
 }
