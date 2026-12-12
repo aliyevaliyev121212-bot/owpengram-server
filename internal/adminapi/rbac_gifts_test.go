@@ -1,0 +1,60 @@
+package adminapi
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestStarGiftScopedPermissionsAreSeparated(t *testing.T) {
+	tests := []struct {
+		name        string
+		permissions []string
+		required    string
+		wantStatus  int
+	}{
+		{name: "catalog read cannot manage", permissions: []string{PermissionStarGiftsCatalogRead}, required: PermissionStarGiftsCatalogManage, wantStatus: http.StatusForbidden},
+		{name: "catalog manage does not imply issue", permissions: []string{PermissionStarGiftsCatalogManage}, required: PermissionStarGiftsIssue, wantStatus: http.StatusForbidden},
+		{name: "issue permission is accepted", permissions: []string{PermissionStarGiftsIssue}, required: PermissionStarGiftsIssue, wantStatus: http.StatusNoContent},
+		{name: "catalog read is accepted", permissions: []string{PermissionStarGiftsCatalogRead}, required: PermissionStarGiftsCatalogRead, wantStatus: http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			srv := &Server{
+				token: "master",
+				scoped: []ScopedToken{{Name: "gift-operator", Token: "scoped", Permissions: tt.permissions}},
+			}
+			handler := srv.authorized(tt.required, func(w http.ResponseWriter, _ *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusNoContent)
+			})
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req.Header.Set("Authorization", "Bearer scoped")
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status=%d body=%s, want %d", rec.Code, rec.Body.String(), tt.wantStatus)
+			}
+			if called != (tt.wantStatus == http.StatusNoContent) {
+				t.Fatalf("handler called=%v for status %d", called, rec.Code)
+			}
+		})
+	}
+}
+
+func TestStarGiftMasterTokenRetainsAllPermissions(t *testing.T) {
+	srv := &Server{token: "master"}
+	called := false
+	handler := srv.authorized(PermissionStarGiftsIssue, func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.Header.Set("Authorization", "Bearer master")
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	if rec.Code != http.StatusNoContent || !called {
+		t.Fatalf("status=%d called=%v body=%s", rec.Code, called, rec.Body.String())
+	}
+}
