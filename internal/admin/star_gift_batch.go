@@ -102,8 +102,14 @@ func (s *Service) GiveStarGiftBatch(ctx context.Context, req GiveStarGiftBatchRe
 		}
 		result, err := s.GiveStarGift(ctx, child)
 		item := StarGiftBatchItemResult{UserID: userID, Result: result}
-		if err != nil {
-			item.Error = err.Error()
+		if err != nil || result.Status == "failed" {
+			item.Error = result.Error
+			if err != nil {
+				item.Error = err.Error()
+			}
+			if item.Error == "" {
+				item.Error = "recipient command previously failed"
+			}
 			out.FailedCount++
 		} else {
 			out.SucceededCount++
