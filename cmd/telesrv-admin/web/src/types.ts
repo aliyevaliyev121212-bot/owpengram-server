@@ -817,6 +817,20 @@ export type StarGiftCatalogRow = {
 
 export type StarGiftCatalogListResponse = { rows: StarGiftCatalogRow[] };
 
+export type StarGiftBatchItemResult = {
+  user_id: string;
+  result: CommandResult;
+  error?: string;
+};
+
+export type StarGiftBatchResult = {
+  status: "dry_run" | "completed" | "partial" | "failed" | string;
+  recipient_count: number;
+  succeeded_count: number;
+  failed_count: number;
+  items: StarGiftBatchItemResult[];
+};
+
 export type StarGiftCollectibleAttributeRow = {
   id: string;
   kind: "model" | "pattern" | "backdrop";
