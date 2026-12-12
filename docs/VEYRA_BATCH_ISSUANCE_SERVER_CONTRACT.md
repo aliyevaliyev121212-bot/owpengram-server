@@ -105,3 +105,13 @@ The migration creates durable batch and per-recipient item tables, unique child 
 Added the separate admin permission constant `stargifts.batch.issue`; existing `stargifts.batch.read` remains independent. RBAC unit coverage verifies that single-gift issue permission does not imply batch issue, and batch issue does not imply history read.
 
 Still required before activation: migration execution/verification, admin service and store interfaces, request normalization/fingerprinting, durable item processing with child command IDs, GET history endpoints, route-level authorization tests, and the SUPER ADMIN UI. No batch gift has been issued by this work.
+
+## Additional grant-path hardening (2026-12-12)
+
+The existing one-recipient collectible grant path was inspected before batch wiring:
+- PostgreSQL performs the saved gift, unique collectible, ownership, supply counter, and replay receipt in one transaction.
+- Its grant store requires a positive server timestamp. The admin service previously omitted that timestamp; it now supplies the server clock when creating the grant.
+- For scoped admin tokens, the gift-grant HTTP handler now overwrites any caller-provided `actor` with the authenticated scoped-token name. The master token retains its existing explicit actor field.
+- Added an API test that submits a forged actor field and asserts that the scoped-token identity is recorded instead.
+
+These changes harden single-recipient grants; they do not yet implement batch execution or batch history.
