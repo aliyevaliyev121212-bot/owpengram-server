@@ -1,71 +1,85 @@
 # Veyra server integration
 
-This document records the safe integration boundary for the Veyra deployment.
+This document records the verified integration boundary for the Veyra deployment.
 
 ## Server base
 
-Veyra uses this repository's Go server as its messaging engine. The server already
-contains the MTProto account, chat, group, channel, media, call, bot, Stars and
-Star Gifts subsystems. Keep Veyra-specific work isolated on the
-`veyra/bootstrap` branch until it has passed build and integration checks.
+Veyra uses this repository's Go server as its messaging engine. The codebase
+contains MTProto account/authentication, chats, groups, channels, media, calls,
+bots, Stars, Star Gifts and related application modules. Keep Veyra-specific
+work isolated on the `veyra/bootstrap` branch until it has passed build and
+integration checks.
 
 ## Database separation — important
 
-The server is not compatible with the small Veyra account-provisioning schema
-as its only database. At startup it runs the repository's complete PostgreSQL
-migration chain before opening its stores. The repository currently contains a
-large migration history and a consolidated initial schema.
-
-Therefore:
+The server runs its own PostgreSQL migration chain at startup. The repository
+contains a large migration history and a consolidated initial schema. The
+small Veyra account-provisioning schema is not a substitute for the server
+schema.
 
 - Do not point `TELESRV_POSTGRES_DSN` at a database containing only the
   Veyra provisioning tables.
-- Do not run the server's migrations against the existing `veyra` database
-  until its current tables have been reviewed and a backup/isolated target is
-  ready.
-- Provision a dedicated PostgreSQL database/Neon project for the messaging
-  server. Keep the Veyra provisioning tables separate until an explicit
-  integration migration maps them to the server's native user/account model.
-- Use PostgreSQL 17-compatible settings and the server's own migration runner;
-  do not manually recreate the server schema.
+- Do not run the server migrations against the existing `veyra` database.
+- Provision a dedicated, empty PostgreSQL 17 database for the messaging server.
+  Keep the existing Veyra provisioning tables separate until a reviewed
+  integration migration maps them to the server's native identity model.
+- Let the server's migration runner create and evolve its own schema.
 
-## Initial server environment
+The repository's `deploy/docker-compose.yml` documents PostgreSQL 17 and
+optional S3-compatible MinIO for self-hosted deployments. For a managed
+deployment, use a dedicated managed PostgreSQL database and managed S3
+compatible object storage if media must survive service restarts.
 
-Start from `.env.example` and configure secrets in the hosting provider,
-never in Git:
+## Verified initial environment
+
+The following variable names are present in `.env.example` and
+`internal/config/config.go`. Store secrets in the hosting provider, never Git:
 
 ```dotenv
-TELESRV_POSTGRES_MODE=external
-TELESRV_POSTGRES_DSN=<dedicated-postgres-connection-string>
 TELESRV_LISTEN=0.0.0.0:2398
 TELESRV_WEBSOCKET_ENABLE=true
 TELESRV_WEB_CLIENT_ENABLE=true
 TELESRV_DEFAULT_COUNTRY_CODE=AZ
+TELESRV_POSTGRES_MODE=external
+TELESRV_POSTGRES_DSN=<dedicated-postgres-connection-string>
 TELESRV_PHONE_CODE_DELIVERY_PROVIDER=webhook
 TELESRV_OTP_WEBHOOK_URL=<private-otp-webhook-url>
 TELESRV_OTP_WEBHOOK_SECRET=<long-random-secret>
+TELESRV_OTP_WEBHOOK_TIMEOUT=5s
+TELESRV_PUBLIC_APP_NAME=VEYRA
+TELESRV_PUBLIC_APP_SCHEME=veyra
 TELESRV_SMTP_FROM_NAME=VEYRA
 ```
 
-The OTP webhook must be backed by a real SMS provider before phone-code
-registration is enabled. The repository's example receiver intentionally does
-not send SMS. Never enable the development fixed-code provider in production.
+The example configuration defaults phone-code delivery to `development`.
+Production registration must explicitly use `webhook` and a real SMS delivery
+provider. The repository's example webhook receiver is not itself an SMS
+provider. Never enable fixed/development verification codes in production.
+
+## Deployment constraints
+
+The server listens on a native MTProto TCP port and can also expose
+MTProto-over-WebSocket. An HTTP-only host ingress is not a replacement for
+native TCP. The first deployment must choose and test the exact transport the
+Android client will use; WebSocket is the likely fit for an HTTP-only ingress.
+Public link, media, TURN and SFU addresses also need externally reachable
+origins/ports if those features are enabled.
+
+Do not publish a service until its secrets, database, public origins and
+transport are configured. Do not reuse the existing BlackGram Render services
+or database for Veyra.
 
 ## Rollout order
 
 1. Provision a dedicated PostgreSQL target and store its connection string as
-   a secret in the runtime environment.
-2. Build and run the server's migrations on that empty target.
-3. Verify health, WebSocket transport, login-code delivery, and a test account.
-4. Connect the Veyra Android client to the Veyra server identity and transport.
-5. Add the provisioning bridge only after the server's native identity and
-   authorization model has been mapped and tested.
-6. Enable Stars, gifts, collectibles and marketplace UI only against the
-   server's supported gift/Stars APIs; never fake balances or purchases.
-
-## Deployment constraints
-
-The server exposes both native MTProto TCP and MTProto-over-WebSocket. The
-chosen host must explicitly support the transport the Android client will use.
-An HTTP-only ingress can serve WebSocket clients but is not, by itself, a
-replacement for a public native TCP listener.
+   a secret in the Veyra runtime environment.
+2. Build the server from this repository's Go module and run its migrations
+   only on that empty target.
+3. Configure persistent media storage and public WebSocket/link origins.
+4. Configure a real OTP webhook and test registration end-to-end.
+5. Verify a test account, chat send/receive, media upload and reconnect.
+6. Connect the Veyra Android client to the Veyra server identity and transport.
+7. Integrate the existing provisioning tables only after the server's native
+   identity and authorization model has been mapped and tested.
+8. Enable Stars, gifts, collectibles and marketplace flows against supported
+   server APIs; never fake balances or purchases.
