@@ -1,0 +1,30 @@
+name: VEYRA server checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gift-admin-tests:
+    name: Gift admin and RBAC tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run admin and gift API tests
+        run: go test ./internal/admin ./internal/adminapi
+
+      - name: Run PostgreSQL gift store tests
+        run: go test ./internal/store/postgres
