@@ -6,6 +6,7 @@ import { Alert, PageFrame } from "../components/ui";
 import type { StarGiftCatalogRow } from "../types";
 import { GiveGiftForm } from "./GiveGiftForm";
 import { GiveGiftBatchForm } from "./GiveGiftBatchForm";
+import { StarGiftBatchHistory } from "./StarGiftBatchHistory";
 
 // Give Gifts: pick a catalog gift from the grid on the left, send it on the
 // right. Delivery is free and comes from the system account (777000).
@@ -112,6 +113,7 @@ export function GiveGiftsPage() {
           )}
         </section>
       </div>
+      <StarGiftBatchHistory />
     </PageFrame>
   );
 }
