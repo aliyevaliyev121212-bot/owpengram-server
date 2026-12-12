@@ -24,11 +24,11 @@ export function StarGiftBatchHistory() {
       {rows.length === 0 && !busy && !error && <p>No gift batches recorded yet.</p>}
       <div style={{ overflowX: "auto", marginTop: 14 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-          <thead><tr><th>Batch</th><th>Gift</th><th>Operator</th><th>Status</th><th>Recipients</th><th>Created</th></tr></thead>
+          <thead><tr><th>Batch</th><th>Gift</th><th>Operator</th><th>Status</th><th>Recipients</th><th>Sold out</th><th>Created</th></tr></thead>
           <tbody>{rows.map((row) => <tr key={row.batch_id}>
-            <td><code>{row.batch_id}</code><details><summary>Recipients</summary><ul>{row.items.map((item) => <li key={item.recipient_user_id}>{item.recipient_user_id}: {item.status}{item.error_code ? " (" + item.error_code + ")" : ""}</li>)}</ul></details></td>
+            <td><code>{row.batch_id}</code><details><summary>Recipients</summary><ul>{row.items.map((item) => <li key={item.recipient_user_id}>{item.recipient_user_id}: {item.status}{item.gift_instance_id ? " · gift #" + item.gift_instance_id : ""}{item.error_code ? " (" + item.error_code + ")" : ""}</li>)}</ul></details></td>
             <td>{row.gift_id}</td><td>{row.creator}</td><td>{row.status}</td>
-            <td>{row.succeeded_count}/{row.recipient_count} succeeded · {row.failed_count} failed</td>
+            <td>{row.succeeded_count}/{row.recipient_count} succeeded · {row.failed_count} failed</td><td>{row.sold_out_count}</td>
             <td>{new Date(row.created_at).toLocaleString()}</td>
           </tr>)}</tbody>
         </table>
