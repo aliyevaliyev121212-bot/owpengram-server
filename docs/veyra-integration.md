@@ -60,8 +60,16 @@ provider. Never enable fixed/development verification codes in production.
 
 The server listens on a native MTProto TCP port and can also expose
 MTProto-over-WebSocket. An HTTP-only host ingress is not a replacement for
-native TCP. The first deployment must choose and test the exact transport the
-Android client will use; WebSocket is the likely fit for an HTTP-only ingress.
+native TCP. The server's default MTProto listener is `0.0.0.0:2398`; the
+WebSocket transport is multiplexed on that same listener when enabled. A
+generic Render Web Service exposes HTTP ingress and must not be treated as
+support for arbitrary inbound MTProto TCP on port 2398. Therefore do not deploy
+the full Android-facing server there unless the chosen public transport and
+proxy path have been proven end-to-end. Use a host/platform that supports the
+required TCP ingress, or explicitly validate a WebSocket-only client path
+through an HTTP reverse proxy before rollout. WebSocket support does not by
+itself prove that every Android client build is configured to use it.
+
 Public link, media, TURN and SFU addresses also need externally reachable
 origins/ports if those features are enabled.
 
