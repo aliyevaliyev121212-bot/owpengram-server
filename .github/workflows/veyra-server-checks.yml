@@ -29,6 +29,9 @@ jobs:
       - name: Run PostgreSQL gift store tests
         run: go test ./internal/store/postgres
 
+      - name: Compile and test admin server
+        run: go test ./cmd/telesrv-admin
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
