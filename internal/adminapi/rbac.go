@@ -66,7 +66,8 @@ const (
 	PermissionStarGiftsCatalogRead   = "stargifts.catalog.read"
 	PermissionStarGiftsCatalogManage = "stargifts.catalog.manage"
 	PermissionStarGiftsIssue          = "stargifts.issue"
-	PermissionStarGiftsBatchRead      = "stargifts.batch.read"
+	PermissionStarGiftsBatchIssue      = "stargifts.batch.issue"
+	PermissionStarGiftsBatchRead       = "stargifts.batch.read"
 	// PermissionBotTokenRead is intentionally narrower than unrestricted admin
 	// access because it reveals a live credential.
 	PermissionBotTokenRead = "bots.token.read"
