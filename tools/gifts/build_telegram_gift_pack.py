@@ -110,8 +110,8 @@ def main() -> int:
         archive.writestr("pack.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
     print(f"Created {output} with {len(selected)} gifts ({total_asset_bytes:,} bytes of TGS assets).")
-    print("Upload this ZIP in Admin → Gifts → Gift Packs, preview it, then import selected gifts.")
-    print("This imports VEXGRAM catalog items, not on-chain TON NFTs or Telegram-owned assets.")
+    print("Upload this ZIP in Admin → StarGift Catalog → Import Pack, preview it, then import selected gifts.")
+    print("Source note: the upstream README says its assets are free to use, but this is not a formal license file. Confirm redistribution rights before publishing. This imports VEXGRAM catalog items, not on-chain TON NFTs or Telegram-owned assets.")
     return 0
 
 
