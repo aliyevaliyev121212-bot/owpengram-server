@@ -27,6 +27,16 @@ jobs:
       - name: Check Python gift-pack builder syntax
         run: python -m py_compile tools/gifts/build_telegram_gift_pack.py
 
+      - name: Build Plush Pepe starter gift pack
+        run: python tools/gifts/build_telegram_gift_pack.py --gift "Plush Pepe" --stars 100
+
+      - name: Upload gift pack artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vexgram-plush-pepe-gift-pack
+          path: vexgram-telegram-gifts.zip
+          if-no-files-found: error
+
       - name: Test configuration and core commerce services
         run: |
           go test ./internal/config
