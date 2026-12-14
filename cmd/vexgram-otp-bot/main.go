@@ -177,8 +177,15 @@ func (a *app) deliverOTP(w http.ResponseWriter,r *http.Request) {
 	var chatID int64
 	err=a.db.QueryRow(r.Context(),"SELECT telegram_chat_id FROM vexgram_login_numbers WHERE phone=$1 AND active=true",p.Recipient).Scan(&chatID)
 	if err!=nil {http.Error(w,"number not registered",http.StatusNotFound);return}
-	_,err=a.db.Exec(r.Context(),"INSERT INTO vexgram_otp_receipts(delivery_id,payload_hash,status,expires_at) VALUES($1,$2,'pending',$3) ON CONFLICT DO NOTHING",p.DeliveryID,fingerprint,p.ExpiresAt)
+	inserted,err:=a.db.Exec(r.Context(),"INSERT INTO vexgram_otp_receipts(delivery_id,payload_hash,status,expires_at) VALUES($1,$2,'pending',$3) ON CONFLICT DO NOTHING",p.DeliveryID,fingerprint,p.ExpiresAt)
 	if err!=nil {http.Error(w,"database",http.StatusInternalServerError);return}
+	if inserted.RowsAffected()==0 {
+		var currentHash,currentStatus string
+		if e:=a.db.QueryRow(r.Context(),"SELECT payload_hash,status FROM vexgram_otp_receipts WHERE delivery_id=$1",p.DeliveryID).Scan(&currentHash,&currentStatus); e!=nil {http.Error(w,"receipt lookup",http.StatusInternalServerError);return}
+		if currentHash!=fingerprint {http.Error(w,"idempotency conflict",http.StatusConflict);return}
+		if currentStatus=="sent" {writeAccepted(w,p.DeliveryID);return}
+		http.Error(w,"delivery already in progress",http.StatusServiceUnavailable);return
+	}
 	var messageID int64
 	err=a.sendCodeMessage(chatID,p.Code,p.ExpiresIn,&messageID)
 	if err!=nil {_,_=a.db.Exec(r.Context(),"UPDATE vexgram_otp_receipts SET status='failed' WHERE delivery_id=$1",p.DeliveryID); http.Error(w,"telegram delivery failed",http.StatusBadGateway);return}
