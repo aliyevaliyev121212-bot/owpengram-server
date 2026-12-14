@@ -136,7 +136,7 @@ func (a *app) allocateNumber(ctx context.Context, chatID,userID int64,name strin
 	for attempt:=0;attempt<80;attempt++ {
 		var b [2]byte; if _,err:=rand.Read(b[:]); err!=nil{return "",err}
 		area:=areas[int(b[0])%len(areas)]
-		tail:=100+int(b[1])%100
+		tail:=int(b[1])%100
 		national:=area+"55501"+fmt.Sprintf("%02d",tail)
 		full:="1"+national
 		tag,err:=tx.Exec(ctx,`INSERT INTO vexgram_login_numbers(phone,telegram_user_id,telegram_chat_id,display_name)
