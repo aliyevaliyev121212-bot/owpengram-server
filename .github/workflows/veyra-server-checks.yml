@@ -2,7 +2,7 @@ name: VEYRA server checks
 
 on:
   push:
-    branches: [veyra/bootstrap]
+    branches: [veyra/bootstrap, feature/vexgram-telegram-gift-assets]
   pull_request:
     branches: [veyra/bootstrap]
 
@@ -23,6 +23,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Check Python gift-pack builder syntax
+        run: python -m py_compile tools/gifts/build_telegram_gift_pack.py
 
       - name: Test configuration and core commerce services
         run: |
