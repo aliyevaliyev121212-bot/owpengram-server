@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# audit_oprygram.sh - READ-ONLY audit. Does not modify, delete or rewrite anything in the repos.
+# audit_oprygram.sh - READ-ONLY repository audit. Does not change Git remotes or fetch.
 # Usage:  ./audit_oprygram.sh /path/to/owpengram-server [/path/to/owpengram-android-client] [/path/to/exteraGram]
 # Output: ./audit_out/*.txt  (every hit is file:line:text). Send the folder back to update AUDIT_OPRYGRAM.md.
 set -u
@@ -17,12 +17,17 @@ echo "== repo state ==" | tee "$OUT/00_state.txt"
 for R in "$SRV" "$AND" "$EXT"; do
   [ -n "$R" ] && [ -d "$R/.git" ] && {
     echo "--- $R" ; git -C "$R" log -1 --format='%H %cd %s' ; git -C "$R" status --short | head -20
-    git -C "$R" remote -v ; } >> "$OUT/00_state.txt" 2>&1
+    echo "Git remotes (names only; URLs omitted to avoid exposing embedded credentials):" ; git -C "$R" remote ; } >> "$OUT/00_state.txt" 2>&1
 done
-git -C "$SRV" remote add upstream https://github.com/owpengram/owpengram-server.git 2>/dev/null || true
-git -C "$SRV" fetch upstream 2>>"$OUT/00_state.txt" && {
-  echo "--- fork vs upstream/main (ahead/behind)" ; git -C "$SRV" rev-list --left-right --count HEAD...upstream/main
-  git -C "$SRV" diff --stat HEAD...upstream/main | tail -30 ; } >> "$OUT/00_state.txt" 2>&1
+# Strictly read-only: compare only an upstream remote/ref that already exists locally.
+# Do not add remotes or fetch, because those operations modify the user's local Git metadata.
+if git -C "$SRV" remote | grep -qx upstream && git -C "$SRV" show-ref --verify --quiet refs/remotes/upstream/main; then
+  { echo "--- fork vs existing local upstream/main (ahead/behind; no fetch performed)"
+    git -C "$SRV" rev-list --left-right --count HEAD...upstream/main
+    git -C "$SRV" diff --stat HEAD...upstream/main | tail -30; } >> "$OUT/00_state.txt" 2>&1
+else
+  echo "Upstream comparison skipped: no pre-existing local upstream/main ref. No remote was added and no fetch was run." >> "$OUT/00_state.txt"
+fi
 
 echo "== branding ==" 
 for R in "$SRV" "$AND"; do
@@ -56,11 +61,11 @@ wc -l "$OUT/30_sql_files.txt" "$OUT/31_test_files.txt"
 ls docs > "$OUT/32_docs_list.txt" 2>&1
 
 echo "== security =="
-g '12345|owpengram123|changeme|password *= *"|secret *= *"' . > "$OUT/40_default_secrets.txt"
+{ echo 'Potential default-secret matches (file paths only; matching lines/values intentionally suppressed):'; grep -rnIlE "${EXCL[@]}" '12345|owpengram123|changeme|password *= *\"|secret *= *\"' . 2>/dev/null || true; } > "$OUT/40_default_secrets.txt"
 g 'bcrypt|argon2|scrypt|pbkdf2|sha256\.Sum|md5\.'            . --include=*.go > "$OUT/41_password_hashing.txt"
 g 'admins\.manage|server\.manage|accounts\.manage|RequirePerm|hasPermission|requirePermission' . --include=*.go --include=*.ts --include=*.tsx > "$OUT/42_rbac_checks.txt"
-g 'TELESRV_ADMIN_UI_PASSWORD|ADMIN_API_TOKEN|SESSION_KEY'    . > "$OUT/43_admin_secrets.txt"
-g 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}' . > "$OUT/44_leaked_keys.txt"
+{ echo 'Admin secret configuration references (file paths only; values intentionally suppressed):'; grep -rnIlE "${EXCL[@]}" 'TELESRV_ADMIN_UI_PASSWORD|ADMIN_API_TOKEN|SESSION_KEY' . 2>/dev/null || true; } > "$OUT/43_admin_secrets.txt"
+{ echo 'Potential key/token matches (file paths only; matching lines/values intentionally suppressed):'; grep -rnIlE "${EXCL[@]}" 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}' . 2>/dev/null || true; } > "$OUT/44_leaked_keys.txt"
 git ls-files | grep -Ei '\.(pem|key|p12|jks|keystore)$|^\.env$' > "$OUT/45_tracked_secret_files.txt"
 cat .gitignore > "$OUT/46_gitignore.txt"
 g 'InsecureSkipVerify|math/rand"'                            . --include=*.go > "$OUT/47_risky_go.txt"
