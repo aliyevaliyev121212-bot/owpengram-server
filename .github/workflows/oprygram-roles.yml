@@ -24,7 +24,8 @@ jobs:
         run: |
           run_step() {
             name="$1"; shift
-            "$@" > /tmp/out.txt 2>&1; rc=$?
+            rc=0
+            "$@" > /tmp/out.txt 2>&1 || rc=$?
             if [ $rc -ne 0 ]; then
               echo "::error::STEP FAILED: $name (exit $rc)"
               tail -n 60 /tmp/out.txt | while IFS= read -r l; do echo "::error::${l}"; done
