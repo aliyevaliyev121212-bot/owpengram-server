@@ -27,8 +27,8 @@ jobs:
             rc=0
             "$@" > /tmp/out.txt 2>&1 || rc=$?
             if [ $rc -ne 0 ]; then
-              echo "::error::STEP FAILED: $name (exit $rc)"
-              grep -v '^go: downloading' /tmp/out.txt | tail -n 60 | while IFS= read -r l; do echo "::error::${l}"; done
+              msg=$(grep -v '^go: downloading' /tmp/out.txt | head -n 40 | sed ':a;N;$!ba;s/\n/%0A/g')
+              echo "::error::STEP FAILED: $name (exit $rc)%0A${msg}"
               exit $rc
             fi
             echo "OK: $name"
