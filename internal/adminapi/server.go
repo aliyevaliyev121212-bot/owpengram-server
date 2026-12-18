@@ -202,10 +202,10 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("POST /v1/accounts/set-frozen", s.authenticated(s.handleSetAccountFrozen))
+	mux.HandleFunc("POST /v1/accounts/set-frozen", s.authorized(PermissionAccountsFreeze, s.handleSetAccountFrozen))
 	mux.HandleFunc("GET /v1/accounts/{id}/avatar", s.authenticated(s.handleAccountAvatar))
 	mux.HandleFunc("POST /v1/accounts/grant-premium", s.authenticated(s.handleGrantPremium))
-	mux.HandleFunc("POST /v1/accounts/grant-stars", s.authenticated(s.handleGrantStars))
+	mux.HandleFunc("POST /v1/accounts/grant-stars", s.authorized(PermissionStarsGrant, s.handleGrantStars))
 	mux.HandleFunc("POST /v1/premium/plans/upsert", s.authorized(PermissionPremiumManage, s.handleUpsertPremiumPlan))
 	mux.HandleFunc("POST /v1/premium/refund", s.authorized(PermissionPremiumManage, s.handleRefundPremium))
 	mux.HandleFunc("POST /v1/accounts/set-verified", s.authenticated(s.handleSetVerified))
@@ -345,6 +345,14 @@ func (s *Server) handleSetAccountFrozen(w http.ResponseWriter, r *http.Request) 
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	// Lifting a freeze (unban) needs its own permission on top of the route's.
+	if !req.Frozen && !principalHas(r.Context(), PermissionAccountsUnfreeze) {
+		writeForbidden(w, PermissionAccountsUnfreeze)
+		return
+	}
+	if actor := principalName(r.Context()); actor != "" {
+		req.Actor = actor
+	}
 	result, err := s.svc.SetAccountFrozen(r.Context(), req)
 	writeCommandResult(w, result, err)
 }
@@ -362,6 +370,10 @@ func (s *Server) handleGrantStars(w http.ResponseWriter, r *http.Request) {
 	var req admin.GrantStarsRequest
 	if !decodeJSON(w, r, &req) {
 		return
+	}
+	// A scoped caller's identity comes from its token, never from the body.
+	if actor := principalName(r.Context()); actor != "" {
+		req.Actor = actor
 	}
 	result, err := s.svc.GrantStars(r.Context(), req)
 	writeCommandResult(w, result, err)

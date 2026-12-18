@@ -68,10 +68,42 @@ const (
 	PermissionStarGiftsIssue          = "stargifts.issue"
 	PermissionStarGiftsBatchIssue      = "stargifts.batch.issue"
 	PermissionStarGiftsBatchRead       = "stargifts.batch.read"
+	// PermissionAccountsFreeze lets a caller freeze (ban) one account.
+	PermissionAccountsFreeze = "accounts.freeze"
+	// PermissionAccountsUnfreeze lets a caller lift a freeze (unban). It is kept
+	// apart from PermissionAccountsFreeze so the owner decides whether admins may
+	// reverse bans.
+	PermissionAccountsUnfreeze = "accounts.unfreeze"
+	// PermissionStarsGrant lets a caller credit Stars to ONE account. There is no
+	// mass-grant permission on purpose: mass operations stay owner-only.
+	PermissionStarsGrant = "stars.grant"
 	// PermissionBotTokenRead is intentionally narrower than unrestricted admin
 	// access because it reveals a live credential.
 	PermissionBotTokenRead = "bots.token.read"
 )
+
+// Role presets. A scoped token may list "role.admin" or "role.owner" instead of
+// spelling every permission out. Roles are expanded here, on the server, from
+// configuration only: no request body can ever name a role, so a caller cannot
+// promote itself.
+const (
+	// RoleOwner is the unrestricted wildcard.
+	RoleOwner = "role.owner"
+	// RoleAdmin is the limited operator role: freeze one account, grant Stars to
+	// one account, issue one gift, read the gift catalog. It deliberately omits
+	// unfreeze, batch operations, catalog management, Premium and every legacy
+	// route; the owner can add "accounts.unfreeze" explicitly.
+	RoleAdmin = "role.admin"
+)
+
+var rolePermissions = map[string][]string{
+	RoleAdmin: {
+		PermissionAccountsFreeze,
+		PermissionStarsGrant,
+		PermissionStarGiftsIssue,
+		PermissionStarGiftsCatalogRead,
+	},
+}
 
 // CodeForbidden is the stable code for a permission failure, so the panel can
 // tell an authorisation refusal apart from a domain refusal.
@@ -100,8 +132,14 @@ func newPermissionSet(permissions []string) permissionSet {
 		if permission == "" {
 			continue
 		}
-		if permission == PermissionAll {
+		if permission == PermissionAll || permission == RoleOwner {
 			set.all = true
+			continue
+		}
+		if granted, isRole := rolePermissions[permission]; isRole {
+			for _, name := range granted {
+				set.names[name] = struct{}{}
+			}
 			continue
 		}
 		set.names[permission] = struct{}{}
@@ -135,6 +173,15 @@ func principalName(ctx context.Context) string {
 		return p.name
 	}
 	return ""
+}
+
+// principalHas reports whether the authenticated caller behind ctx carries the
+// permission. It is false when the request did not pass through authorized().
+func principalHas(ctx context.Context, permission string) bool {
+	if p, ok := ctx.Value(principalKey{}).(principal); ok {
+		return p.permissions.Has(permission)
+	}
+	return false
 }
 
 // principalFor resolves the bearer token to a principal.
