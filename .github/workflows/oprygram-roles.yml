@@ -19,9 +19,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build
-        run: go build ./...
-      - name: Vet admin packages
-        run: go vet ./internal/admin ./internal/adminapi ./internal/config
-      - name: Test roles and RBAC
-        run: go test ./internal/adminapi ./internal/config -count=1
+      - name: Build, vet and test (errors shown as annotations)
+        shell: bash
+        run: |
+          run_step() {
+            name="$1"; shift
+            "$@" > /tmp/out.txt 2>&1; rc=$?
+            if [ $rc -ne 0 ]; then
+              echo "::error::STEP FAILED: $name (exit $rc)"
+              tail -n 60 /tmp/out.txt | while IFS= read -r l; do echo "::error::${l}"; done
+              exit $rc
+            fi
+            echo "OK: $name"
+          }
+          run_step "go build ./..." go build ./...
+          run_step "go vet" go vet ./internal/admin ./internal/adminapi ./internal/config
+          run_step "go test adminapi+config" go test ./internal/adminapi ./internal/config -count=1
