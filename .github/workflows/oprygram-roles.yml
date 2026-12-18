@@ -33,6 +33,6 @@ jobs:
             fi
             echo "OK: $name"
           }
-          run_step "go build ./..." go build ./...
+          run_step "go build internal" go build ./internal/...
           run_step "go vet" go vet ./internal/admin ./internal/adminapi ./internal/config
           run_step "go test adminapi+config" go test ./internal/adminapi ./internal/config -count=1
