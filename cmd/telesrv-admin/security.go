@@ -243,36 +243,31 @@ func (s *server) currentSessionPermissions(ctx context.Context, claims sessionCl
 	if s.read == nil {
 		return panelPermissions{}, false, false
 	}
-	enabled, epoch, permissions, err := s.read.AdminConsoleSessionState(ctx, claims.UserID)
+	enabled, epoch, level, permissions, err := s.read.AdminConsoleSessionLevelState(ctx, claims.UserID)
 	ok, revoked = classifySessionState(enabled, epoch, claims.Epoch, err)
 	if !ok {
 		return panelPermissions{}, false, revoked
 	}
-	return newPanelPermissions(limitNamedOperatorPermissions(permissions)), true, false
+	return newPanelPermissions(permissionsForAdminLevel(level, permissions)), true, false
 }
 
 // limitNamedOperatorPermissions is a runtime safety boundary for named Admin
 // accounts. It also narrows legacy rows created before OpryGram's Owner/Admin
 // split, so old wildcard or broad permissions cannot survive deployment.
-func limitNamedOperatorPermissions(permissions []string) []string {
-	allowed := make(map[string]struct{})
-	for _, permission := range assignablePermissions() {
-		allowed[permission] = struct{}{}
+func permissionsForAdminLevel(level int16, permissions []string) []string {
+	ceilings := map[int16]map[string]bool{
+		1: {permissionDashboardRead:true, permissionAccountsRead:true},
+		2: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true},
+		3: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true, permissionStarGiftsRead:true},
+		4: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true, permissionStarGiftsRead:true, permissionStarGiftsIssue:true},
 	}
-	out := make([]string, 0, len(permissions))
-	seen := make(map[string]struct{})
-	for _, permission := range permissions {
-		if _, ok := allowed[permission]; !ok {
-			continue
-		}
-		if _, dup := seen[permission]; dup {
-			continue
-		}
-		seen[permission] = struct{}{}
-		out = append(out, permission)
-	}
+	ceiling, ok := ceilings[level]; if !ok { return []string{} }
+	out := make([]string, 0, len(permissions)); seen := map[string]bool{}
+	for _, p := range permissions { if ceiling[p] && !seen[p] { out=append(out,p); seen[p]=true } }
 	return out
 }
+func limitNamedOperatorPermissions(permissions []string) []string { return permissionsForAdminLevel(1, permissions) }
+
 // classifySessionState turns the result of re-reading a named account's row
 // (or the error trying to) into (ok, revoked). ok=false always refuses the
 // request, same fail-closed behavior as before; revoked is the narrower
