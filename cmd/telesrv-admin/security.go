@@ -266,7 +266,19 @@ func permissionsForAdminLevel(level int16, permissions []string) []string {
 	for _, p := range permissions { if ceiling[p] && !seen[p] { out=append(out,p); seen[p]=true } }
 	return out
 }
-func limitNamedOperatorPermissions(permissions []string) []string { return permissionsForAdminLevel(1, permissions) }
+func limitNamedOperatorPermissions(permissions []string) []string {
+	allowed := make(map[string]struct{})
+	for _, permission := range assignablePermissions() { allowed[permission] = struct{}{} }
+	out := make([]string, 0, len(permissions))
+	seen := make(map[string]struct{})
+	for _, permission := range permissions {
+		if _, ok := allowed[permission]; !ok { continue }
+		if _, dup := seen[permission]; dup { continue }
+		seen[permission] = struct{}{}
+		out = append(out, permission)
+	}
+	return out
+}
 
 // classifySessionState turns the result of re-reading a named account's row
 // (or the error trying to) into (ok, revoked). ok=false always refuses the
