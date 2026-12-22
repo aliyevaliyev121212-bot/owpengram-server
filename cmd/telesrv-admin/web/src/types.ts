@@ -1199,6 +1199,7 @@ export type ServerStartupLog = {
 export type AdminConsoleUser = {
   id: number;
   username: string;
+  level: number;
   permissions: string[];
   enabled: boolean;
   token_epoch: number;
