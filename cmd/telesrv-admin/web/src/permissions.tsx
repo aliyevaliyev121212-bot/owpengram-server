@@ -255,7 +255,7 @@ export const permissionGroups: { title: string; hint: string; permissions: strin
   },
   {
     title: "Economy",
-    hint: "Premium grants/refunds, the account-rating leaderboard, the StarGift catalog, and collectible usernames",
+    hint: "Stars grants, StarGift issuing and the Owner-only economy controls",
     permissions: ["premium.manage", "ratings.read", "ratings.manage", "stars.grant", "stargifts.read", "stargifts.manage", "stargifts.issue", "usernames.read", "usernames.manage"]
   },
   {
