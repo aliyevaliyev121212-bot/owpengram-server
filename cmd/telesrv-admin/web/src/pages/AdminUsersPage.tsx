@@ -65,6 +65,7 @@ export function AdminUsersPage() {
           <thead>
             <tr>
               <th>{"Username"}</th>
+              <th>{"Level"}</th>
               <th>{"Can do"}</th>
               <th>{"Status"}</th>
               <th>{"Last login"}</th>
@@ -93,6 +94,7 @@ export function AdminUsersPage() {
             {rows.map((row) => (
               <tr key={row.id}>
                 <td className="mono">{row.username}</td>
+                <td><span className="pill">{`Level ${row.level}`}</span></td>
                 <td><PermissionChips permissions={row.permissions} /></td>
                 <td>
                   {row.enabled
@@ -111,7 +113,7 @@ export function AdminUsersPage() {
               </tr>
             ))}
             {rows.length === 0 && !system &&
-              (busy || !loaded ? <LoadingRow colSpan={5} /> : <EmptyRow colSpan={5} />)}
+              (busy || !loaded ? <LoadingRow colSpan={6} /> : <EmptyRow colSpan={6} />)}
           </tbody>
         </table>
       </div>
@@ -234,7 +236,8 @@ function OperatorModal({
 }) {
   const [username, setUsername] = useState(existing?.username ?? "");
   const [password, setPassword] = useState("");
-  const [permissions, setPermissions] = useState<string[]>(existing?.permissions ?? ["dashboard.read", "accounts.read", "accounts.freeze", "moderation.review", "stars.grant", "stargifts.read", "stargifts.issue"]);
+  const [permissions, setPermissions] = useState<string[]>(existing?.permissions ?? ["dashboard.read", "accounts.read"]);
+  const [level, setLevel] = useState<number>(existing?.level ?? 1);
   const [enabled, setEnabled] = useState(existing?.enabled ?? true);
   const isEdit = Boolean(existing);
 
@@ -281,6 +284,11 @@ function OperatorModal({
             </div>
           )}
 
+          <label className="duration-field"><span>{"Admin level"}</span>
+            <select value={level} onChange={(event) => setLevel(Number(event.target.value))}>
+              <option value={1}>{"Level 1"}</option><option value={2}>{"Level 2"}</option>
+              <option value={3}>{"Level 3"}</option><option value={4}>{"Level 4"}</option>
+            </select></label>
           <PermissionPicker
             available={available}
             selected={permissions}
@@ -321,8 +329,8 @@ function OperatorModal({
             icon={isEdit ? <ShieldCheck size={15} /> : <UserPlus size={15} />}
             payload={() =>
               isEdit
-                ? { id: existing?.id, permissions, enabled }
-                : { username: username.trim(), password, permissions, enabled }
+                ? { id: existing?.id, level, permissions, enabled }
+                : { username: username.trim(), password, level, permissions, enabled }
             }
             onDone={onDone}
           />
