@@ -226,7 +226,7 @@ export const permissionGroups: { title: string; hint: string; permissions: strin
   {
     title: "People and chats",
     hint: "Users, groups and their message history",
-    permissions: ["accounts.read", "accounts.manage", "channels.read", "channels.manage", "messages.read", "messages.manage"]
+    permissions: ["accounts.read", "accounts.freeze", "accounts.manage", "channels.read", "channels.manage", "messages.read", "messages.manage"]
   },
   {
     title: "Moderation and verification",
@@ -256,7 +256,7 @@ export const permissionGroups: { title: string; hint: string; permissions: strin
   {
     title: "Economy",
     hint: "Premium grants/refunds, the account-rating leaderboard, the StarGift catalog, and collectible usernames",
-    permissions: ["premium.manage", "ratings.read", "ratings.manage", "stargifts.read", "stargifts.manage", "usernames.read", "usernames.manage"]
+    permissions: ["premium.manage", "ratings.read", "ratings.manage", "stars.grant", "stargifts.read", "stargifts.manage", "stargifts.issue", "usernames.read", "usernames.manage"]
   },
   {
     title: "The console itself",
