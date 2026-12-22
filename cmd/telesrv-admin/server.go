@@ -320,6 +320,11 @@ func (s *server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "invalid credential")
 		return
 	}
+	// Apply the Admin ceiling before the initial login response and cookie are
+	// issued, so legacy broad permissions never flash Owner navigation.
+	if identity.userID != 0 {
+		identity.permissions = limitNamedOperatorPermissions(identity.permissions)
+	}
 	csrfToken, err := newCSRFToken()
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
