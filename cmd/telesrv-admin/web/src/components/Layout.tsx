@@ -35,7 +35,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api";
 import { clearAdminCache } from "../lib/cache";
-import { permissionBotVerificationReview, permissionServerManage, permissionAdminsManage, permissionStarsGrant, permissionStarGiftsIssue,
+import { permissionBotVerificationReview, permissionServerManage, permissionAdminsManage, permissionStarGiftsIssue,
   permissionAuditRead,
   permissionPremiumManage,
   permissionRatingsRead,
@@ -124,7 +124,6 @@ export function Shell({
   const canReadRatings = useCan(permissionRatingsRead);
   const canReadStarGifts = useCan(permissionStarGiftsRead);
   const canManageStarGifts = useCan(permissionStarGiftsManage);
-  const canGrantStars = useCan(permissionStarsGrant);
   const canIssueStarGifts = useCan(permissionStarGiftsIssue);
   // Each section entry is hidden without the right to open it: the route is
   // gated server-side either way, so showing it would only lead to a 403.
@@ -365,7 +364,7 @@ export function Shell({
             </NavSection>
           )}
 
-          {(canManagePremium || canReadRatings || canReadStarGifts || canManageStarGifts || canIssueStarGifts || canGrantStars || canReadUsernames) && (
+          {(canManagePremium || canReadRatings || canReadStarGifts || canManageStarGifts || canIssueStarGifts || canReadUsernames) && (
             <NavSection title={"Economy"} icon={<Gem />} route={route} collapsed={navCollapsed}
               paths={["/premium", "/account-ratings", "/star-gift-catalog", "/give-gifts", "/collectible-usernames"]}>
               {canManagePremium && (
@@ -379,9 +378,6 @@ export function Shell({
               )}
               {canIssueStarGifts && (
                 <NavLink icon={<Heart />} href="/give-gifts" route={route} navigate={navigate}>{"Give gifts"}</NavLink>
-              )}
-              {canGrantStars && (
-                <NavLink icon={<Sparkles />} href="/accounts" route={route} navigate={navigate}>{"Grant Stars"}</NavLink>
               )}
               {canReadUsernames && (
                 <NavLink icon={<At />} href="/collectible-usernames" route={route} navigate={navigate}>{"Usernames"}</NavLink>
