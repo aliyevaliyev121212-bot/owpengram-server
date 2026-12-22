@@ -40,6 +40,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const canManageAccount = useCan("accounts.manage");
   const canManagePremium = useCan("premium.manage");
   const canReviewVerification = useCan("verification.review");
+  const canReadMessages = useCan("messages.read");
   const [freezeUntil, setFreezeUntil] = useState(() => toDateTimeLocal(new Date(Date.now() + 7 * 86400_000)));
   const [freezeAppealURL, setFreezeAppealURL] = useState("");
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
@@ -91,7 +92,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const account = detail.Account;
   const tabs: Array<{ key: Tab; label: string; icon: ReactNode }> = [
     { key: "info", label: "Info", icon: <Person /> },
-    ...(useCan("messages.read") ? [
+    ...(canReadMessages ? [
       { key: "chats" as Tab, label: "Chats", icon: <Comments /> },
       { key: "media" as Tab, label: "Media", icon: <Picture /> },
       { key: "posts" as Tab, label: "Posts", icon: <SquareListUl /> },
