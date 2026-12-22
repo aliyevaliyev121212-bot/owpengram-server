@@ -95,15 +95,14 @@ func (s *server) guardManagerRemoval(ctx context.Context, id int64, permissions 
 	return guardManagerRemovalOn(ctx, q, id, permissions, enabled)
 }
 
-// validatePermissions refuses anything outside the assignable vocabulary. The
-// wildcard is not in that list (see assignablePermissions) but is explicitly
-// allowed here too: a named operator can hold "*" the same way the
-// break-glass login does, via the "Full access" toggle in the admin panel.
+// validatePermissions refuses anything outside the limited Admin vocabulary.
+// The Owner wildcard is never assignable to a named operator, even if a client
+// bypasses the UI and submits it directly.
 func validatePermissions(permissions []string) error {
 	assignable := assignablePermissions()
 	for _, p := range permissions {
 		if p == permissionAll {
-			continue
+			return fmt.Errorf("full access is reserved for the Owner account")
 		}
 		found := false
 		for _, allowed := range assignable {
@@ -177,6 +176,11 @@ func (s *server) handleListAdminUsersAPI(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	// Legacy operator rows may predate the Owner/Admin boundary. Report only
+	// the effective Admin permissions, matching the runtime request guard.
+	for i := range users {
+		users[i].Permissions = limitNamedOperatorPermissions(users[i].Permissions)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		// The built-in operator has no database row, so it would otherwise be
