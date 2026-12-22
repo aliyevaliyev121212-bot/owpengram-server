@@ -81,6 +81,7 @@ export function AdminUsersPage() {
                 <td className="mono">
                   {system.username} <span className="pill">{"built-in"}</span>
                 </td>
+                <td><span className="pill">{"Owner"}</span></td>
                 <td><PermissionChips permissions={system.permissions} /></td>
                 <td><span className="pill good">{"Enabled"}</span></td>
                 <td className="mono">{"—"}</td>
