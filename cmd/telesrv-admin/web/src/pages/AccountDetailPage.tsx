@@ -91,12 +91,14 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const account = detail.Account;
   const tabs: Array<{ key: Tab; label: string; icon: ReactNode }> = [
     { key: "info", label: "Info", icon: <Person /> },
-    { key: "chats", label: "Chats", icon: <Comments /> },
-    { key: "media", label: "Media", icon: <Picture /> },
-    { key: "posts", label: "Posts", icon: <SquareListUl /> },
-    { key: "photos", label: "Photos", icon: <Picture /> },
-    { key: "gifts", label: "Gifts", icon: <Gift /> },
-    { key: "devices", label: "Devices", icon: <Display /> },
+    ...(useCan("messages.read") ? [
+      { key: "chats" as Tab, label: "Chats", icon: <Comments /> },
+      { key: "media" as Tab, label: "Media", icon: <Picture /> },
+      { key: "posts" as Tab, label: "Posts", icon: <SquareListUl /> },
+      { key: "photos" as Tab, label: "Photos", icon: <Picture /> },
+      { key: "gifts" as Tab, label: "Gifts", icon: <Gift /> }
+    ] : []),
+    ...(canManageAccount ? [{ key: "devices" as Tab, label: "Devices", icon: <Display /> }] : []),
     ...(canFreezeAccount || canGrantStars || canManageAccount || canManagePremium || canReviewVerification ? [{ key: "manage" as Tab, label: "Manage", icon: <Gear /> }] : [])
   ];
   const isPrivate = PRIVATE_TABS.includes(tab);
@@ -110,9 +112,11 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
       <section className="profile-hero">
         <div className="avatar-edit-slot profile-hero-avatar">
           <Avatar id={account.ID} firstName={account.FirstName} lastName={account.LastName} username={account.Username} size={96} refreshKey={avatarVersion || undefined} />
-          <button className="icon-btn avatar-edit-btn" type="button" aria-label={"Change avatar"} title={"Change avatar"} onClick={() => setAvatarModalOpen(true)}>
-            <ImagePlus size={13} />
-          </button>
+          {canManageAccount && (
+            <button className="icon-btn avatar-edit-btn" type="button" aria-label={"Change avatar"} title={"Change avatar"} onClick={() => setAvatarModalOpen(true)}>
+              <ImagePlus size={13} />
+            </button>
+          )}
         </div>
         <div className="profile-hero-main">
           <h2 className="profile-hero-name">
