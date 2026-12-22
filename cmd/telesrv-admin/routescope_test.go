@@ -124,3 +124,29 @@ func TestSessionOnlyIsNotGrantable(t *testing.T) {
 		t.Fatal("a real permission alongside it was lost")
 	}
 }
+
+
+func TestAdminLevelsEnforcePermissionCeilings(t *testing.T) {
+	all := []string{permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead, permissionStarGiftsIssue, permissionStarsGrant, permissionAdminsManage, permissionAll}
+	want := map[int16][]string{
+		1: {permissionDashboardRead, permissionAccountsRead},
+		2: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview},
+		3: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead},
+		4: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead, permissionStarGiftsIssue},
+	}
+	for level := int16(1); level <= 4; level++ {
+		got := permissionsForAdminLevel(level, all)
+		if len(got) != len(want[level]) {
+			t.Errorf("level %d: got %v, want %v", level, got, want[level])
+			continue
+		}
+		for _, permission := range got {
+			found := false
+			for _, expected := range want[level] { if permission == expected { found = true; break } }
+			if !found { t.Errorf("level %d unexpectedly received %q", level, permission) }
+		}
+	}
+	if got := permissionsForAdminLevel(5, all); len(got) != 0 {
+		t.Fatalf("unknown level must fail closed, got %v", got)
+	}
+}
