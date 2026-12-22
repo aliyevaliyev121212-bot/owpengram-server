@@ -26,5 +26,8 @@ jobs:
       - name: Run admin and gift API tests
         run: go test ./internal/admin ./internal/adminapi
 
+      - name: Run OpryGram admin tier and route-scope tests
+        run: go test ./cmd/telesrv-admin -run "TestAdminLevelsEnforcePermissionCeilings|TestEveryAPIRouteDeclaresAScope|TestAdminPermissionSetContainsOnlyTheLimitedRole"
+
       - name: Run PostgreSQL gift store tests
         run: go test ./internal/store/postgres

@@ -35,7 +35,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api";
 import { clearAdminCache } from "../lib/cache";
-import { permissionBotVerificationReview, permissionServerManage, permissionAdminsManage,
+import { permissionBotVerificationReview, permissionServerManage, permissionAdminsManage, permissionStarGiftsIssue,
   permissionAuditRead,
   permissionPremiumManage,
   permissionRatingsRead,
@@ -124,6 +124,7 @@ export function Shell({
   const canReadRatings = useCan(permissionRatingsRead);
   const canReadStarGifts = useCan(permissionStarGiftsRead);
   const canManageStarGifts = useCan(permissionStarGiftsManage);
+  const canIssueStarGifts = useCan(permissionStarGiftsIssue);
   // Each section entry is hidden without the right to open it: the route is
   // gated server-side either way, so showing it would only lead to a 403.
   const canReadAccounts = useCan(permissionAccountsRead);
@@ -363,7 +364,7 @@ export function Shell({
             </NavSection>
           )}
 
-          {(canManagePremium || canReadRatings || canReadStarGifts || canManageStarGifts || canReadUsernames) && (
+          {(canManagePremium || canReadRatings || canReadStarGifts || canManageStarGifts || canIssueStarGifts || canReadUsernames) && (
             <NavSection title={"Economy"} icon={<Gem />} route={route} collapsed={navCollapsed}
               paths={["/premium", "/account-ratings", "/star-gift-catalog", "/give-gifts", "/collectible-usernames"]}>
               {canManagePremium && (
@@ -375,7 +376,7 @@ export function Shell({
               {canReadStarGifts && (
                 <NavLink icon={<Gift />} href="/star-gift-catalog" route={route} navigate={navigate}>{"Gift catalog"}</NavLink>
               )}
-              {canManageStarGifts && (
+              {canIssueStarGifts && (
                 <NavLink icon={<Heart />} href="/give-gifts" route={route} navigate={navigate}>{"Give gifts"}</NavLink>
               )}
               {canReadUsernames && (

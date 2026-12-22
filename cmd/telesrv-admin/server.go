@@ -134,9 +134,9 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /api/moderation/cases/{id}/claim", s.scopedRoute(permissionModerationReview, http.HandlerFunc(s.handleClaimModerationCaseAPI)))
 	mux.Handle("POST /api/moderation/cases/{id}/decide", s.scopedRoute(permissionModerationReview, http.HandlerFunc(s.handleDecideModerationCaseAPI)))
 	mux.Handle("POST /api/moderation/cases/{id}/appeals/{appeal_id}/review", s.scopedRoute(permissionModerationReview, http.HandlerFunc(s.handleReviewModerationAppealAPI)))
-	mux.Handle("POST /api/actions/set-frozen", s.scopedRoute(permissionAccountsManage, http.HandlerFunc(s.handleSetAccountFrozenAPI)))
+	mux.Handle("POST /api/actions/set-frozen", s.scopedRoute(permissionAccountsFreeze, http.HandlerFunc(s.handleSetAccountFrozenAPI)))
 	mux.Handle("POST /api/actions/grant-premium", s.scopedRoute(permissionPremiumManage, http.HandlerFunc(s.handleGrantPremiumAPI)))
-	mux.Handle("POST /api/actions/grant-stars", s.scopedRoute(permissionPremiumManage, http.HandlerFunc(s.handleGrantStarsAPI)))
+	mux.Handle("POST /api/actions/grant-stars", s.scopedRoute(permissionStarsGrant, http.HandlerFunc(s.handleGrantStarsAPI)))
 	mux.Handle("GET /api/premium/plans", s.scopedRoute(permissionPremiumManage, http.HandlerFunc(s.handlePremiumPlansAPI)))
 	mux.Handle("GET /api/premium/payments/{id}", s.scopedRoute(permissionPremiumManage, http.HandlerFunc(s.handlePremiumPaymentAPI)))
 	mux.Handle("POST /api/actions/premium-upsert-plan", s.scopedRoute(permissionPremiumManage, http.HandlerFunc(s.handleUpsertPremiumPlanAPI)))
@@ -185,7 +185,7 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /api/actions/set-star-gift-catalog-enabled", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleSetStarGiftCatalogEnabledAPI)))
 	mux.Handle("POST /api/actions/set-star-gift-catalog-sort-order", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleSetStarGiftCatalogSortOrderAPI)))
 	mux.Handle("POST /api/actions/publish-star-gift-collectibles", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handlePublishStarGiftCollectiblesAPI)))
-	mux.Handle("POST /api/actions/give-star-gift", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleGiveStarGiftAPI)))
+	mux.Handle("POST /api/actions/give-star-gift", s.scopedRoute(permissionStarGiftsIssue, http.HandlerFunc(s.handleGiveStarGiftAPI)))
 	mux.Handle("POST /api/actions/upload-gift-pack", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleUploadGiftPackAPI)))
 	mux.Handle("POST /api/actions/delete-gift-pack", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleDeleteGiftPackAPI)))
 	mux.Handle("POST /api/actions/import-gift-pack", s.scopedRoute(permissionStarGiftsManage, http.HandlerFunc(s.handleImportGiftPackAPI)))
@@ -319,6 +319,11 @@ func (s *server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		// the login form enumerate operators.
 		writeAPIError(w, http.StatusUnauthorized, "invalid credential")
 		return
+	}
+	// Apply the Admin ceiling before the initial login response and cookie are
+	// issued, so legacy broad permissions never flash Owner navigation.
+	if identity.userID != 0 {
+		identity.permissions = limitNamedOperatorPermissions(identity.permissions)
 	}
 	csrfToken, err := newCSRFToken()
 	if err != nil {
@@ -1409,6 +1414,16 @@ func (s *server) handleGrantStarsAPI(w http.ResponseWriter, r *http.Request) {
 	var body grantStarsAPIRequest
 	if !decodeAction(w, r, &body) {
 		return
+	}
+	// Admins can use only the four approved OpryGram Star packages. The
+	// Owner's break-glass session keeps unrestricted amounts.
+	if !permissionsFromContext(r.Context()).Has(permissionAll) {
+		switch body.Amount {
+		case 2000, 5000, 10000, 25000:
+		default:
+			writeAPIError(w, http.StatusBadRequest, "Admin Stars grants must use LEVEL 1, 2, 3 or 4")
+			return
+		}
 	}
 	req := admin.GrantStarsRequest{
 		CommandMeta: s.commandMetaFromAPI(r, body.CommandID, body.Reason, body.Confirm, "grant-stars"),

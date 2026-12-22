@@ -69,6 +69,11 @@ const (
 	// who need to look at this data never need to alter it.
 	permissionAccountsRead     = "accounts.read"
 	permissionAccountsManage   = "accounts.manage"
+	// Narrow moderation-only freeze permission; it cannot edit profiles or credentials.
+	permissionAccountsFreeze   = "accounts.freeze"
+	// Limited economy actions, separate from Premium and catalogue administration.
+	permissionStarsGrant       = "stars.grant"
+	permissionStarGiftsIssue   = "stargifts.issue"
 	permissionChannelsRead     = "channels.read"
 	permissionChannelsManage   = "channels.manage"
 	permissionBotsRead         = "bots.read"
@@ -112,44 +117,22 @@ const (
 
 // assignablePermissions is the vocabulary the operator-accounts screen offers.
 //
-// The wildcard is deliberately absent: it is meaningful in
-// TELESRV_ADMIN_UI_PERMISSIONS for the break-glass login, but handing "*" to a
-// named account through a UI is how least privilege quietly stops being a
-// thing. An operator who genuinely needs everything gets every entry ticked,
-// which at least leaves a legible record of what was granted.
+// The wildcard is reserved for the built-in Owner login and is never part of
+// the named Admin vocabulary. Named operators cannot be promoted to Owner by
+// ticking every permission or by submitting a handcrafted API request.
 func assignablePermissions() []string {
+	// Named operators are deliberately limited to the Admin role. The built-in
+	// break-glass operator is the Owner and retains configured full access.
+	// Deployment, operator-management, global-audit, account-edit, Premium,
+	// NFT-username and catalogue-management rights are never assignable here.
 	return []string{
-		permissionAccountsRead,
-		permissionAccountsManage,
-		permissionChannelsRead,
-		permissionChannelsManage,
-		permissionBotsRead,
-		permissionBotsManage,
-		permissionMessagesRead,
-		permissionMessagesManage,
-		permissionModerationReview,
-		permissionBroadcastsRead,
-		permissionBroadcastsSend,
-		permissionContentRead,
-		permissionContentManage,
-		permissionUsernamesRead,
-		permissionUsernamesManage,
-		permissionStorageRead,
-		permissionStorageManage,
 		permissionDashboardRead,
-		permissionPremiumManage,
-		permissionBotTokenRead,
-		permissionVerificationReview,
-		permissionVerificationRevoke,
-		permissionBotVerificationReview,
-		permissionBotVerificationManage,
-		permissionServerManage,
-		permissionAdminsManage,
-		permissionAuditRead,
-		permissionRatingsRead,
-		permissionRatingsManage,
+		permissionAccountsRead,
+		permissionAccountsFreeze,
+		permissionModerationReview,
+		permissionStarsGrant,
 		permissionStarGiftsRead,
-		permissionStarGiftsManage,
+		permissionStarGiftsIssue,
 	}
 }
 
@@ -260,12 +243,41 @@ func (s *server) currentSessionPermissions(ctx context.Context, claims sessionCl
 	if s.read == nil {
 		return panelPermissions{}, false, false
 	}
-	enabled, epoch, permissions, err := s.read.AdminConsoleSessionState(ctx, claims.UserID)
+	enabled, epoch, level, permissions, err := s.read.AdminConsoleSessionLevelState(ctx, claims.UserID)
 	ok, revoked = classifySessionState(enabled, epoch, claims.Epoch, err)
 	if !ok {
 		return panelPermissions{}, false, revoked
 	}
-	return newPanelPermissions(permissions), true, false
+	return newPanelPermissions(permissionsForAdminLevel(level, permissions)), true, false
+}
+
+// limitNamedOperatorPermissions is a runtime safety boundary for named Admin
+// accounts. It also narrows legacy rows created before OpryGram's Owner/Admin
+// split, so old wildcard or broad permissions cannot survive deployment.
+func permissionsForAdminLevel(level int16, permissions []string) []string {
+	ceilings := map[int16]map[string]bool{
+		1: {permissionDashboardRead:true, permissionAccountsRead:true},
+		2: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true},
+		3: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true, permissionStarGiftsRead:true},
+		4: {permissionDashboardRead:true, permissionAccountsRead:true, permissionAccountsFreeze:true, permissionModerationReview:true, permissionStarGiftsRead:true, permissionStarGiftsIssue:true},
+	}
+	ceiling, ok := ceilings[level]; if !ok { return []string{} }
+	out := make([]string, 0, len(permissions)); seen := map[string]bool{}
+	for _, p := range permissions { if ceiling[p] && !seen[p] { out=append(out,p); seen[p]=true } }
+	return out
+}
+func limitNamedOperatorPermissions(permissions []string) []string {
+	allowed := make(map[string]struct{})
+	for _, permission := range assignablePermissions() { allowed[permission] = struct{}{} }
+	out := make([]string, 0, len(permissions))
+	seen := make(map[string]struct{})
+	for _, permission := range permissions {
+		if _, ok := allowed[permission]; !ok { continue }
+		if _, dup := seen[permission]; dup { continue }
+		seen[permission] = struct{}{}
+		out = append(out, permission)
+	}
+	return out
 }
 
 // classifySessionState turns the result of re-reading a named account's row

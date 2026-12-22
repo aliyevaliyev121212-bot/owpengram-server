@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { api, errorMessage } from "../api";
 import { ActionButton } from "../components/ActionButton";
 import { Alert, EmptyRow, LoadingRow, PageFrame, QueryPanel, SectionHead } from "../components/ui";
-import { groupPermissions, permissionAll, permissionHint, permissionTitle } from "../permissions";
+import { groupPermissions, permissionHint, permissionTitle } from "../permissions";
 import type { AdminConsoleUser, AdminConsoleSystemOperator } from "../types";
 
 // The operator-accounts screen. The table only reports; every change happens in
@@ -65,6 +65,7 @@ export function AdminUsersPage() {
           <thead>
             <tr>
               <th>{"Username"}</th>
+              <th>{"Level"}</th>
               <th>{"Can do"}</th>
               <th>{"Status"}</th>
               <th>{"Last login"}</th>
@@ -80,6 +81,7 @@ export function AdminUsersPage() {
                 <td className="mono">
                   {system.username} <span className="pill">{"built-in"}</span>
                 </td>
+                <td><span className="pill">{"Owner"}</span></td>
                 <td><PermissionChips permissions={system.permissions} /></td>
                 <td><span className="pill good">{"Enabled"}</span></td>
                 <td className="mono">{"—"}</td>
@@ -93,6 +95,7 @@ export function AdminUsersPage() {
             {rows.map((row) => (
               <tr key={row.id}>
                 <td className="mono">{row.username}</td>
+                <td><span className="pill">{`Level ${row.level}`}</span></td>
                 <td><PermissionChips permissions={row.permissions} /></td>
                 <td>
                   {row.enabled
@@ -111,7 +114,7 @@ export function AdminUsersPage() {
               </tr>
             ))}
             {rows.length === 0 && !system &&
-              (busy || !loaded ? <LoadingRow colSpan={5} /> : <EmptyRow colSpan={5} />)}
+              (busy || !loaded ? <LoadingRow colSpan={6} /> : <EmptyRow colSpan={6} />)}
           </tbody>
         </table>
       </div>
@@ -157,49 +160,22 @@ function PermissionChips({ permissions }: { permissions: string[] }) {
   );
 }
 
-// PermissionPicker lists the rights by what they let someone do, split into the
-// section of the console each governs -- twenty-six checkboxes in one run is a
-// wall nobody reads, and the grouping is what makes "what can this person
-// actually touch" answerable at a glance.
-//
-// The raw permission string stays as each row's tooltip, so the screen never
-// hides what is actually being stored.
-//
-// "*" gets its own row rather than a box in the grid below, because
-// assignablePermissions() deliberately leaves it out of the assignable list
-// (cmd/telesrv-admin/security.go) -- without this row an operator holding the
-// wildcard, like the one the first-run wizard creates, renders as every box
-// unticked while Has() answers true for everything, and there is no way to take
-// it away again. While it is on the grid is disabled: normalisePermissions
-// collapses "*" plus anything back to just "*", so ticking a box there would be
-// a no-op the screen would otherwise show as a change.
+// PermissionPicker exposes only the limited Admin permissions returned by the server.
+// Owner-only rights and the Full access wildcard are not present in this editor.
+
 function PermissionPicker({
   available,
   selected,
   onToggle,
-  onToggleGroup,
-  onToggleAll
+  onToggleGroup
 }: {
   available: string[];
   selected: string[];
   onToggle: (permission: string, on: boolean) => void;
   onToggleGroup: (permissions: string[], on: boolean) => void;
-  onToggleAll: (on: boolean) => void;
 }) {
-  const full = selected.includes(permissionAll);
   return (
     <div className="permission-groups">
-      <section className="permission-group">
-        <div className="permission-grid">
-          <label className="permission-item" title={permissionAll}>
-            <input type="checkbox" checked={full} onChange={(event) => onToggleAll(event.target.checked)} />
-            <span className="permission-copy">
-              <strong>{"Full access"}</strong>
-              <small>{"Every right below, including ones added in future updates. Turn off to pick rights individually."}</small>
-            </span>
-          </label>
-        </div>
-      </section>
       {groupPermissions(available).map((group) => {
         const all = group.permissions.every((p) => selected.includes(p));
         return (
@@ -212,7 +188,6 @@ function PermissionPicker({
               <button
                 className="btn compact"
                 type="button"
-                disabled={full}
                 onClick={() => onToggleGroup(group.permissions, !all)}
               >
                 {all ? "Clear" : "Select all"}
@@ -223,8 +198,7 @@ function PermissionPicker({
                 <label className="permission-item" key={permission} title={permission}>
                   <input
                     type="checkbox"
-                    checked={full || selected.includes(permission)}
-                    disabled={full}
+                    checked={selected.includes(permission)}
                     onChange={(event) => onToggle(permission, event.target.checked)}
                   />
                   <span className="permission-copy">
@@ -263,7 +237,8 @@ function OperatorModal({
 }) {
   const [username, setUsername] = useState(existing?.username ?? "");
   const [password, setPassword] = useState("");
-  const [permissions, setPermissions] = useState<string[]>(existing?.permissions ?? []);
+  const [permissions, setPermissions] = useState<string[]>(existing?.permissions ?? ["dashboard.read", "accounts.read"]);
+  const [level, setLevel] = useState<number>(existing?.level ?? 1);
   const [enabled, setEnabled] = useState(existing?.enabled ?? true);
   const isEdit = Boolean(existing);
 
@@ -310,6 +285,11 @@ function OperatorModal({
             </div>
           )}
 
+          <label className="duration-field"><span>{"Admin level"}</span>
+            <select value={level} onChange={(event) => setLevel(Number(event.target.value))}>
+              <option value={1}>{"Level 1"}</option><option value={2}>{"Level 2"}</option>
+              <option value={3}>{"Level 3"}</option><option value={4}>{"Level 4"}</option>
+            </select></label>
           <PermissionPicker
             available={available}
             selected={permissions}
@@ -323,11 +303,6 @@ function OperatorModal({
                 on
                   ? [...current, ...group.filter((p) => !current.includes(p))]
                   : current.filter((p) => !group.includes(p))
-              )
-            }
-            onToggleAll={(on) =>
-              setPermissions((current) =>
-                on ? [permissionAll] : current.filter((p) => p !== permissionAll)
               )
             }
           />
@@ -355,8 +330,8 @@ function OperatorModal({
             icon={isEdit ? <ShieldCheck size={15} /> : <UserPlus size={15} />}
             payload={() =>
               isEdit
-                ? { id: existing?.id, permissions, enabled }
-                : { username: username.trim(), password, permissions, enabled }
+                ? { id: existing?.id, level, permissions, enabled }
+                : { username: username.trim(), password, level, permissions, enabled }
             }
             onDone={onDone}
           />

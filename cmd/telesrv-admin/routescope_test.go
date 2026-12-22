@@ -79,10 +79,9 @@ func TestEveryAPIRouteDeclaresAScope(t *testing.T) {
 	}
 }
 
-// Every right the account editor offers must be one the routes actually check,
-// and vice versa -- a name in one list and not the other is either a right
-// nobody can be granted or a checkbox that grants nothing.
-func TestAssignablePermissionsMatchWhatRoutesEnforce(t *testing.T) {
+// Named operators are Admins, not Owners. Their editor vocabulary is an
+// intentionally small subset of the panel's complete route permission set.
+func TestAdminPermissionSetContainsOnlyTheLimitedRole(t *testing.T) {
 	assignable := make(map[string]bool, len(assignablePermissions()))
 	for _, p := range assignablePermissions() {
 		if p == permissionSessionOnly {
@@ -100,16 +99,9 @@ func TestAssignablePermissionsMatchWhatRoutesEnforce(t *testing.T) {
 	// misses one half is caught here rather than by an operator who suddenly
 	// cannot open a page.
 	for _, required := range []string{
-		permissionAccountsRead, permissionAccountsManage,
-		permissionChannelsRead, permissionChannelsManage,
-		permissionBotsRead, permissionBotsManage,
-		permissionMessagesRead, permissionMessagesManage,
-		permissionContentRead, permissionContentManage,
-		permissionUsernamesRead, permissionUsernamesManage,
-		permissionStorageRead, permissionStorageManage,
-		permissionBroadcastsRead, permissionBroadcastsSend,
-		permissionModerationReview, permissionDashboardRead,
-		permissionAdminsManage, permissionServerManage,
+		permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze,
+		permissionModerationReview, permissionStarsGrant, permissionStarGiftsRead,
+		permissionStarGiftsIssue,
 	} {
 		if !assignable[required] {
 			t.Errorf("permission %q is enforced somewhere but cannot be granted", required)
@@ -130,5 +122,31 @@ func TestSessionOnlyIsNotGrantable(t *testing.T) {
 	}
 	if !perms.Has(permissionAccountsRead) {
 		t.Fatal("a real permission alongside it was lost")
+	}
+}
+
+
+func TestAdminLevelsEnforcePermissionCeilings(t *testing.T) {
+	all := []string{permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead, permissionStarGiftsIssue, permissionStarsGrant, permissionAdminsManage, permissionAll}
+	want := map[int16][]string{
+		1: {permissionDashboardRead, permissionAccountsRead},
+		2: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview},
+		3: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead},
+		4: {permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarGiftsRead, permissionStarGiftsIssue},
+	}
+	for level := int16(1); level <= 4; level++ {
+		got := permissionsForAdminLevel(level, all)
+		if len(got) != len(want[level]) {
+			t.Errorf("level %d: got %v, want %v", level, got, want[level])
+			continue
+		}
+		for _, permission := range got {
+			found := false
+			for _, expected := range want[level] { if permission == expected { found = true; break } }
+			if !found { t.Errorf("level %d unexpectedly received %q", level, permission) }
+		}
+	}
+	if got := permissionsForAdminLevel(5, all); len(got) != 0 {
+		t.Fatalf("unknown level must fail closed, got %v", got)
 	}
 }

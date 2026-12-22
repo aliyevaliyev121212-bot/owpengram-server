@@ -15,6 +15,7 @@ import { AccountChats } from "../components/chat/AccountChats";
 import { AccountMediaGallery, GiftsGallery, PhotosGallery, StoriesGallery, useProfileContent } from "../components/chat/ProfileGalleries";
 import type { Navigate } from "../routing";
 import type { AccountDetail } from "../types";
+import { useCan, permissionAccountsFreeze, permissionStarsGrant } from "../permissions";
 
 type Tab = "info" | "chats" | "media" | "posts" | "photos" | "gifts" | "devices" | "manage";
 
@@ -33,7 +34,14 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>(() => tabFrom(initialTab));
   const [months, setMonths] = useState("1");
-  const [starsAmount, setStarsAmount] = useState("100");
+  const [starsAmount, setStarsAmount] = useState("2000");
+  const canFreezeAccount = useCan(permissionAccountsFreeze);
+  const canGrantStars = useCan(permissionStarsGrant);
+  const canManageAccount = useCan("accounts.manage");
+  const canManagePremium = useCan("premium.manage");
+  const canReviewVerification = useCan("verification.review");
+  const canReadAudit = useCan("audit.read");
+  const canReadMessages = useCan("messages.read");
   const [freezeUntil, setFreezeUntil] = useState(() => toDateTimeLocal(new Date(Date.now() + 7 * 86400_000)));
   const [freezeAppealURL, setFreezeAppealURL] = useState("");
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
@@ -85,15 +93,17 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const account = detail.Account;
   const tabs: Array<{ key: Tab; label: string; icon: ReactNode }> = [
     { key: "info", label: "Info", icon: <Person /> },
-    { key: "chats", label: "Chats", icon: <Comments /> },
-    { key: "media", label: "Media", icon: <Picture /> },
-    { key: "posts", label: "Posts", icon: <SquareListUl /> },
-    { key: "photos", label: "Photos", icon: <Picture /> },
-    { key: "gifts", label: "Gifts", icon: <Gift /> },
-    { key: "devices", label: "Devices", icon: <Display /> },
-    { key: "manage", label: "Manage", icon: <Gear /> }
+    ...(canReadMessages ? [
+      { key: "chats" as Tab, label: "Chats", icon: <Comments /> },
+      { key: "media" as Tab, label: "Media", icon: <Picture /> },
+      { key: "posts" as Tab, label: "Posts", icon: <SquareListUl /> },
+      { key: "photos" as Tab, label: "Photos", icon: <Picture /> },
+      { key: "gifts" as Tab, label: "Gifts", icon: <Gift /> }
+    ] : []),
+    ...(canManageAccount ? [{ key: "devices" as Tab, label: "Devices", icon: <Display /> }] : []),
+    ...(canFreezeAccount || canGrantStars || canManageAccount || canManagePremium || canReviewVerification ? [{ key: "manage" as Tab, label: "Manage", icon: <Gear /> }] : [])
   ];
-  const isPrivate = PRIVATE_TABS.includes(tab);
+  const isPrivate = canReadMessages && PRIVATE_TABS.includes(tab);
   const lastSeen = formatUnix(detail.LastSeenAt);
 
   return (
@@ -104,9 +114,11 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
       <section className="profile-hero">
         <div className="avatar-edit-slot profile-hero-avatar">
           <Avatar id={account.ID} firstName={account.FirstName} lastName={account.LastName} username={account.Username} size={96} refreshKey={avatarVersion || undefined} />
-          <button className="icon-btn avatar-edit-btn" type="button" aria-label={"Change avatar"} title={"Change avatar"} onClick={() => setAvatarModalOpen(true)}>
-            <ImagePlus size={13} />
-          </button>
+          {canManageAccount && (
+            <button className="icon-btn avatar-edit-btn" type="button" aria-label={"Change avatar"} title={"Change avatar"} onClick={() => setAvatarModalOpen(true)}>
+              <ImagePlus size={13} />
+            </button>
+          )}
         </div>
         <div className="profile-hero-main">
           <h2 className="profile-hero-name">
@@ -160,11 +172,11 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
         ))}
       </nav>
 
-      <div hidden={!isPrivate}>
+      {isPrivate && (
         <PrivateGate kind="user" id={account.ID} what={"This account's chats, media, posts, photos and gifts"}>
           <AccountPrivate userID={account.ID} tab={tab} navigate={navigate} />
         </PrivateGate>
-      </div>
+      )}
 
       {tab === "info" && (
         <div className="stacked-sections">
@@ -181,14 +193,16 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
             <Summary label={"Created"} value={formatDate(account.CreatedAt) || "-"} />
             <Summary label={"Updated"} value={formatDate(account.UpdatedAt) || "-"} />
           </div>
+          {canReadAudit && (
           <section className="section-block">
             <SectionHead title={"Recent Admin Actions"} text={"Last 30 audit rows, including every private-content view"} action={<ScrollText size={16} />} />
             <AuditTable rows={detail.AuditLogs} />
           </section>
+          )}
         </div>
       )}
 
-      {tab === "devices" && (
+      {tab === "devices" && canManageAccount && (
         <section className="section-block">
           <SectionHead title={"Authorized Devices"} text={`${detail.Authorizations.length} authorizations`} />
           <AuthorizationTable rows={detail.Authorizations} userID={account.ID} onDone={load} />
@@ -198,7 +212,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
       {tab === "manage" && (
         <div className="stacked-sections">
           <div className="action-groups">
-            <section className="section-block">
+            {canFreezeAccount && <section className="section-block">
               <SectionHead title={"Freeze & Restriction"} text={"Blocks sign-in and marks the account for appeal review."} />
               <div className="card-body">
                 <div className="attr-block">
@@ -245,9 +259,9 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
                   )}
                 </div>
               </div>
-            </section>
+            </section>}
 
-            <section className="section-block">
+            {canManagePremium && <section className="section-block">
               <SectionHead title={"Premium"} />
               <div className="card-body">
                 <div className="attr-block">
@@ -282,22 +296,20 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
                   </div>
                 </div>
               </div>
-            </section>
+            </section>}
 
-            <section className="section-block">
+            {canGrantStars && <section className="section-block">
               <SectionHead title={"Stars"} />
               <div className="card-body">
                 <div className="attr-block">
                   <label className="duration-field">
                     <span>{"Amount to credit"}</span>
-                    <input
-                      aria-label={"Stars amount to credit"}
-                      value={starsAmount}
-                      onChange={(event) => setStarsAmount(event.target.value)}
-                      type="number"
-                      min="1"
-                      max="1000000000"
-                    />
+                    <select aria-label={"Stars amount to credit"} value={starsAmount} onChange={(event) => setStarsAmount(event.target.value)}>
+                      <option value="2000">LEVEL 1 · 2,000 Stars</option>
+                      <option value="5000">LEVEL 2 · 5,000 Stars</option>
+                      <option value="10000">LEVEL 3 · 10,000 Stars</option>
+                      <option value="25000">LEVEL 4 · 25,000 Stars</option>
+                    </select>
                   </label>
                   <div className="action-stack">
                     <ActionButton
@@ -311,9 +323,9 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
                   </div>
                 </div>
               </div>
-            </section>
+            </section>}
 
-            <section className="section-block">
+            {canReviewVerification && <section className="section-block">
               <SectionHead title={"Verification & Moderation Flags"} />
               <div className="card-body">
                 <div className="action-stack">
@@ -329,8 +341,9 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
                   <SupportAction id={account.ID} support={detail.Support} onDone={load} />
                 </div>
               </div>
-            </section>
+            </section>}
 
+            {canManageAccount && <>
             <section className="section-block">
               <SectionHead title={"Username"} />
               <div className="card-body">
@@ -372,6 +385,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
                 <EmojiStatusAction idKey="user_id" id={account.ID} path="/api/actions/set-account-emoji-status" onDone={load} />
               </div>
             </section>
+            </>}
           </div>
 
         </div>
