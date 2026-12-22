@@ -164,6 +164,7 @@ type adminUserActionRequest struct {
 	Username    string   `json:"username"`
 	Password    string   `json:"password"`
 	Permissions []string `json:"permissions"`
+	Level       int16    `json:"level"`
 	Enabled     *bool    `json:"enabled"`
 }
 
@@ -180,7 +181,7 @@ func (s *server) handleListAdminUsersAPI(w http.ResponseWriter, r *http.Request)
 	// Legacy operator rows may predate the Owner/Admin boundary. Report only
 	// the effective Admin permissions, matching the runtime request guard.
 	for i := range users {
-		users[i].Permissions = limitNamedOperatorPermissions(users[i].Permissions)
+		users[i].Permissions = permissionsForAdminLevel(users[i].Level, users[i].Permissions)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		// The built-in operator has no database row, so it would otherwise be
@@ -199,6 +200,7 @@ func (s *server) handleListAdminUsersAPI(w http.ResponseWriter, r *http.Request)
 		// of assignable rights lives in one place instead of being duplicated
 		// in the frontend and drifting from what the routes actually check.
 		"available_permissions": assignablePermissions(),
+		"admin_levels": []map[string]any{{"level":1,"stars_self_grant_limit":2000},{"level":2,"stars_self_grant_limit":5000},{"level":3,"stars_self_grant_limit":10000},{"level":4,"stars_self_grant_limit":25000}},
 	})
 }
 
@@ -212,10 +214,12 @@ func (s *server) handleCreateAdminUserAPI(w http.ResponseWriter, r *http.Request
 	const action = "create-admin-operator"
 	enabled := body.Enabled == nil || *body.Enabled
 	permissions := normalisePermissions(body.Permissions)
+	level := body.Level
+	if level == 0 { level = 1 }
 	username := strings.TrimSpace(body.Username)
 	// Credential-free params: the password is bound into the request envelope
 	// only as the fingerprint computed by runOperatorCommand.
-	params := map[string]any{"username": username, "permissions": permissions, "enabled": enabled}
+	params := map[string]any{"username": username, "level": level, "permissions": permissions, "enabled": enabled}
 
 	fn := func(ctx context.Context, tx pgx.Tx) (admin.CommandResult, error) {
 		// Validate on the dry run too, so "this will fail" is discovered before
@@ -229,9 +233,9 @@ func (s *server) handleCreateAdminUserAPI(w http.ResponseWriter, r *http.Request
 		if err := validateAdminPassword(body.Password); err != nil {
 			return admin.CommandResult{}, err
 		}
-		if err := validatePermissions(permissions); err != nil {
-			return admin.CommandResult{}, err
-		}
+		if err := validatePermissions(permissions); err != nil { return admin.CommandResult{}, err }
+		if level < 1 || level > 4 { return admin.CommandResult{}, fmt.Errorf("admin level must be between 1 and 4") }
+		permissions = permissionsForAdminLevel(level, permissions)
 		if meta.DryRun {
 			return admin.CommandResult{
 				Status: "ok",
@@ -241,7 +245,7 @@ func (s *server) handleCreateAdminUserAPI(w http.ResponseWriter, r *http.Request
 				Details: params,
 			}, nil
 		}
-		user, err := createAdminConsoleUserOn(ctx, tx, username, body.Password, permissions, enabled)
+		user, err := createAdminConsoleUserLevelOn(ctx, tx, username, body.Password, level, permissions, enabled)
 		if err != nil {
 			return admin.CommandResult{}, err
 		}
@@ -266,7 +270,9 @@ func (s *server) handleUpdateAdminUserAPI(w http.ResponseWriter, r *http.Request
 	const action = "set-admin-operator-access"
 	enabled := body.Enabled == nil || *body.Enabled
 	permissions := normalisePermissions(body.Permissions)
-	params := map[string]any{"id": body.ID, "permissions": permissions, "enabled": enabled}
+	level := body.Level
+	if level == 0 { level = 1 }
+	params := map[string]any{"id": body.ID, "level": level, "permissions": permissions, "enabled": enabled}
 
 	fn := func(ctx context.Context, tx pgx.Tx) (admin.CommandResult, error) {
 		if body.ID <= 0 {
@@ -275,6 +281,8 @@ func (s *server) handleUpdateAdminUserAPI(w http.ResponseWriter, r *http.Request
 		if err := validatePermissions(permissions); err != nil {
 			return admin.CommandResult{}, err
 		}
+		if level < 1 || level > 4 { return admin.CommandResult{}, fmt.Errorf("admin level must be between 1 and 4") }
+		permissions = permissionsForAdminLevel(level, permissions)
 		// The guard runs for the dry run too, and inside the command
 		// transaction with the advisory lock when confirmed.
 		if err := guardManagerRemovalTx(ctx, tx, body.ID, permissions, enabled); err != nil {
@@ -289,7 +297,7 @@ func (s *server) handleUpdateAdminUserAPI(w http.ResponseWriter, r *http.Request
 				Details: params,
 			}, nil
 		}
-		user, err := updateAdminConsoleUserOn(ctx, tx, body.ID, permissions, enabled)
+		user, err := updateAdminConsoleUserLevelOn(ctx, tx, body.ID, level, permissions, enabled)
 		if err != nil {
 			return admin.CommandResult{}, err
 		}
