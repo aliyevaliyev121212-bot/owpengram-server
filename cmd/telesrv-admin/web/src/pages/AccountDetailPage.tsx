@@ -40,6 +40,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
   const canManageAccount = useCan("accounts.manage");
   const canManagePremium = useCan("premium.manage");
   const canReviewVerification = useCan("verification.review");
+  const canReadAudit = useCan("audit.read");
   const canReadMessages = useCan("messages.read");
   const [freezeUntil, setFreezeUntil] = useState(() => toDateTimeLocal(new Date(Date.now() + 7 * 86400_000)));
   const [freezeAppealURL, setFreezeAppealURL] = useState("");
@@ -102,7 +103,7 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
     ...(canManageAccount ? [{ key: "devices" as Tab, label: "Devices", icon: <Display /> }] : []),
     ...(canFreezeAccount || canGrantStars || canManageAccount || canManagePremium || canReviewVerification ? [{ key: "manage" as Tab, label: "Manage", icon: <Gear /> }] : [])
   ];
-  const isPrivate = PRIVATE_TABS.includes(tab);
+  const isPrivate = canReadMessages && PRIVATE_TABS.includes(tab);
   const lastSeen = formatUnix(detail.LastSeenAt);
 
   return (
@@ -171,11 +172,11 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
         ))}
       </nav>
 
-      <div hidden={!isPrivate}>
+      {isPrivate && (
         <PrivateGate kind="user" id={account.ID} what={"This account's chats, media, posts, photos and gifts"}>
           <AccountPrivate userID={account.ID} tab={tab} navigate={navigate} />
         </PrivateGate>
-      </div>
+      )}
 
       {tab === "info" && (
         <div className="stacked-sections">
@@ -192,14 +193,16 @@ export function AccountDetailPage({ id, navigate, initialTab }: { id: number; na
             <Summary label={"Created"} value={formatDate(account.CreatedAt) || "-"} />
             <Summary label={"Updated"} value={formatDate(account.UpdatedAt) || "-"} />
           </div>
+          {canReadAudit && (
           <section className="section-block">
             <SectionHead title={"Recent Admin Actions"} text={"Last 30 audit rows, including every private-content view"} action={<ScrollText size={16} />} />
             <AuditTable rows={detail.AuditLogs} />
           </section>
+          )}
         </div>
       )}
 
-      {tab === "devices" && (
+      {tab === "devices" && canManageAccount && (
         <section className="section-block">
           <SectionHead title={"Authorized Devices"} text={`${detail.Authorizations.length} authorizations`} />
           <AuthorizationTable rows={detail.Authorizations} userID={account.ID} onDone={load} />
