@@ -284,7 +284,9 @@ func sameOperatorRequest(a, b []byte) bool {
 //
 // Validation runs first so a bad username or password is refused without
 // touching q at all (and without spending a bcrypt budget).
-func createAdminConsoleUserOn(ctx context.Context, q pgxRunner, username, password string, permissions []string, enabled bool) (AdminConsoleUser, error) {
+func createAdminConsoleUserOn(ctx context.Context, q pgxRunner, username, password string, permissions []string, enabled bool) (AdminConsoleUser, error) { return createAdminConsoleUserLevelOn(ctx,q,username,password,1,permissions,enabled) }
+func createAdminConsoleUserLevelOn(ctx context.Context, q pgxRunner, username, password string, level int16, permissions []string, enabled bool) (AdminConsoleUser, error) {
+	if level < 1 || level > 4 { return AdminConsoleUser{}, fmt.Errorf("admin level must be between 1 and 4") }
 	if err := validateAdminUsername(username); err != nil {
 		return AdminConsoleUser{}, err
 	}
@@ -305,11 +307,11 @@ func createAdminConsoleUserOn(ctx context.Context, q pgxRunner, username, passwo
 
 	var u AdminConsoleUser
 	err = q.QueryRow(ctx, `
-INSERT INTO admin_console_users (username, password_hash, permissions, enabled)
-VALUES ($1, $2, $3, $4)
+INSERT INTO admin_console_users (username, password_hash, admin_level, permissions, enabled)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING `+adminConsoleUserColumns,
-		strings.TrimSpace(username), hash, permissions, enabled).
-		Scan(&u.ID, &u.Username, &u.Permissions, &u.Enabled, &u.TokenEpoch,
+		strings.TrimSpace(username), hash, level, permissions, enabled).
+		Scan(&u.ID, &u.Username, &u.Level, &u.Permissions, &u.Enabled, &u.TokenEpoch,
 			&u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -327,7 +329,9 @@ RETURNING `+adminConsoleUserColumns,
 // updateAdminConsoleUserOn changes permissions and/or enabled state without
 // moving token_epoch: currentSessionPermissions re-reads the row on every
 // request, so the narrower grant applies from the operator's next request.
-func updateAdminConsoleUserOn(ctx context.Context, q pgxRunner, id int64, permissions []string, enabled bool) (AdminConsoleUser, error) {
+func updateAdminConsoleUserOn(ctx context.Context, q pgxRunner, id int64, permissions []string, enabled bool) (AdminConsoleUser, error) { return updateAdminConsoleUserLevelOn(ctx,q,id,1,permissions,enabled) }
+func updateAdminConsoleUserLevelOn(ctx context.Context, q pgxRunner, id int64, level int16, permissions []string, enabled bool) (AdminConsoleUser, error) {
+	if level < 1 || level > 4 { return AdminConsoleUser{}, fmt.Errorf("admin level must be between 1 and 4") }
 	if q == nil {
 		return AdminConsoleUser{}, fmt.Errorf("read store is not configured")
 	}
@@ -336,13 +340,11 @@ func updateAdminConsoleUserOn(ctx context.Context, q pgxRunner, id int64, permis
 	var u AdminConsoleUser
 	err := q.QueryRow(ctx, `
 UPDATE admin_console_users
-SET permissions = $2,
-    enabled     = $3,
-    updated_at  = now()
+SET admin_level = $2, permissions = $3, enabled = $4, updated_at = now()
 WHERE id = $1
 RETURNING `+adminConsoleUserColumns,
-		id, permissions, enabled).
-		Scan(&u.ID, &u.Username, &u.Permissions, &u.Enabled, &u.TokenEpoch,
+		id, level, permissions, enabled).
+		Scan(&u.ID, &u.Username, &u.Level, &u.Permissions, &u.Enabled, &u.TokenEpoch,
 			&u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminConsoleUser{}, errAdminUserNotFound
