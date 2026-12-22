@@ -69,6 +69,11 @@ const (
 	// who need to look at this data never need to alter it.
 	permissionAccountsRead     = "accounts.read"
 	permissionAccountsManage   = "accounts.manage"
+	// Narrow moderation-only freeze permission; it cannot edit profiles or credentials.
+	permissionAccountsFreeze   = "accounts.freeze"
+	// Limited economy actions, separate from Premium and catalogue administration.
+	permissionStarsGrant       = "stars.grant"
+	permissionStarGiftsIssue   = "stargifts.issue"
 	permissionChannelsRead     = "channels.read"
 	permissionChannelsManage   = "channels.manage"
 	permissionBotsRead         = "bots.read"
@@ -118,38 +123,18 @@ const (
 // thing. An operator who genuinely needs everything gets every entry ticked,
 // which at least leaves a legible record of what was granted.
 func assignablePermissions() []string {
+	// Named operators are deliberately limited to the Admin role. The built-in
+	// break-glass operator is the Owner and retains configured full access.
+	// Deployment, operator-management, global-audit, account-edit, Premium,
+	// NFT-username and catalogue-management rights are never assignable here.
 	return []string{
-		permissionAccountsRead,
-		permissionAccountsManage,
-		permissionChannelsRead,
-		permissionChannelsManage,
-		permissionBotsRead,
-		permissionBotsManage,
-		permissionMessagesRead,
-		permissionMessagesManage,
-		permissionModerationReview,
-		permissionBroadcastsRead,
-		permissionBroadcastsSend,
-		permissionContentRead,
-		permissionContentManage,
-		permissionUsernamesRead,
-		permissionUsernamesManage,
-		permissionStorageRead,
-		permissionStorageManage,
 		permissionDashboardRead,
-		permissionPremiumManage,
-		permissionBotTokenRead,
-		permissionVerificationReview,
-		permissionVerificationRevoke,
-		permissionBotVerificationReview,
-		permissionBotVerificationManage,
-		permissionServerManage,
-		permissionAdminsManage,
-		permissionAuditRead,
-		permissionRatingsRead,
-		permissionRatingsManage,
+		permissionAccountsRead,
+		permissionAccountsFreeze,
+		permissionModerationReview,
+		permissionStarsGrant,
 		permissionStarGiftsRead,
-		permissionStarGiftsManage,
+		permissionStarGiftsIssue,
 	}
 }
 
