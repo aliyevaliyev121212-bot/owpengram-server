@@ -47,7 +47,6 @@ import {
   permissionRatingsRead,
   permissionServerManage,
   permissionStarGiftsRead,
-  permissionStarGiftsManage,
   permissionStarGiftsIssue,
   permissionStorageRead,
   permissionUsernamesRead,
