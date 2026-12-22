@@ -17,6 +17,7 @@ import (
 type AdminConsoleUser struct {
 	ID          int64      `json:"id"`
 	Username    string     `json:"username"`
+	Level       int16      `json:"level"`
 	Permissions []string   `json:"permissions"`
 	Enabled     bool       `json:"enabled"`
 	TokenEpoch  int32      `json:"token_epoch"`
@@ -41,7 +42,7 @@ type adminConsoleCredential struct {
 // treat "no such operator" without importing pgx.
 var errAdminUserNotFound = errors.New("admin console user not found")
 
-const adminConsoleUserColumns = `id, username, permissions, enabled, token_epoch, created_at, updated_at, last_login_at`
+const adminConsoleUserColumns = `id, username, admin_level, permissions, enabled, token_epoch, created_at, updated_at, last_login_at`
 
 // AdminConsoleCredentialByUsername loads the authentication view for a login
 // attempt. The lookup is case-insensitive to match the unique index, so an
@@ -67,16 +68,14 @@ WHERE lower(username) = lower($1)`, strings.TrimSpace(username)).Scan(
 // their rights or changing their password takes effect immediately rather than
 // whenever their signed cookie happens to expire.
 func (s *readStore) AdminConsoleSessionState(ctx context.Context, id int64) (enabled bool, epoch int32, permissions []string, err error) {
-	err = s.pool.QueryRow(ctx, `
-SELECT enabled, token_epoch, permissions FROM admin_console_users WHERE id = $1`, id).
-		Scan(&enabled, &epoch, &permissions)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, 0, nil, errAdminUserNotFound
-	}
-	if err != nil {
-		return false, 0, nil, fmt.Errorf("load admin console session state: %w", err)
-	}
-	return enabled, epoch, permissions, nil
+	enabled, epoch, _, permissions, err = s.AdminConsoleSessionLevelState(ctx, id)
+	return
+}
+func (s *readStore) AdminConsoleSessionLevelState(ctx context.Context, id int64) (enabled bool, epoch int32, level int16, permissions []string, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT enabled, token_epoch, admin_level, permissions FROM admin_console_users WHERE id = $1`, id).Scan(&enabled, &epoch, &level, &permissions)
+	if errors.Is(err, pgx.ErrNoRows) { return false, 0, 0, nil, errAdminUserNotFound }
+	if err != nil { return false, 0, 0, nil, fmt.Errorf("load admin console session state: %w", err) }
+	return enabled, epoch, level, permissions, nil
 }
 
 // ListAdminConsoleUsers returns every operator, newest last so the list reads
@@ -92,7 +91,7 @@ SELECT `+adminConsoleUserColumns+` FROM admin_console_users ORDER BY id`)
 	out := []AdminConsoleUser{}
 	for rows.Next() {
 		var u AdminConsoleUser
-		if err := rows.Scan(&u.ID, &u.Username, &u.Permissions, &u.Enabled,
+		if err := rows.Scan(&u.ID, &u.Username, &u.Level, &u.Permissions, &u.Enabled,
 			&u.TokenEpoch, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
 			return nil, fmt.Errorf("scan admin console user: %w", err)
 		}
