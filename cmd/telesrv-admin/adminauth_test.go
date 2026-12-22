@@ -144,23 +144,25 @@ func TestNormalisePermissions(t *testing.T) {
 	}
 }
 
-// assignablePermissions drives the account editor. Offering "*" there would let
-// a click hand out every right including admins.manage, which is exactly what
-// the per-permission list exists to make deliberate.
+// assignablePermissions drives the named Admin editor. Owner-only rights
+// and the wildcard must never be assignable to a named operator.
 func TestAssignablePermissionsExcludesWildcard(t *testing.T) {
 	for _, p := range assignablePermissions() {
-		if p == permissionAll {
-			t.Fatal("assignablePermissions offers the wildcard")
+		if p == permissionAll { t.Fatal("assignablePermissions offers the wildcard") }
+	}
+	for _, forbidden := range []string{permissionAdminsManage, permissionServerManage, permissionAuditRead, permissionAccountsManage, permissionPremiumManage, permissionUsernamesManage, permissionStarGiftsManage, permissionAll} {
+		for _, p := range assignablePermissions() {
+			if p == forbidden { t.Fatalf("Admin permission list unexpectedly includes Owner right %q", forbidden) }
 		}
 	}
-	var sawAdminsManage bool
-	for _, p := range assignablePermissions() {
-		if p == permissionAdminsManage {
-			sawAdminsManage = true
-		}
+	for _, required := range []string{permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze, permissionModerationReview, permissionStarsGrant, permissionStarGiftsRead, permissionStarGiftsIssue} {
+		found := false
+		for _, p := range assignablePermissions() { if p == required { found = true; break } }
+		if !found { t.Fatalf("Admin permission list omits useful right %q", required) }
 	}
-	if !sawAdminsManage {
-		t.Fatal("assignablePermissions omits admins.manage, so it could never be granted")
+	if err := validatePermissions([]string{permissionAll}); err == nil { t.Fatal("named Admin must not be granted the Owner wildcard") }
+	if got := limitNamedOperatorPermissions([]string{permissionAll, permissionServerManage, permissionStarsGrant}); len(got) != 1 || got[0] != permissionStarsGrant {
+		t.Fatalf("legacy permissions were not reduced to Admin ceiling: %v", got)
 	}
 }
 
