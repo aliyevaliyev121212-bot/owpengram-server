@@ -250,9 +250,31 @@ func (s *server) currentSessionPermissions(ctx context.Context, claims sessionCl
 	if !ok {
 		return panelPermissions{}, false, revoked
 	}
-	return newPanelPermissions(permissions), true, false
+	return newPanelPermissions(limitNamedOperatorPermissions(permissions)), true, false
 }
 
+// limitNamedOperatorPermissions is a runtime safety boundary for named Admin
+// accounts. It also narrows legacy rows created before OpryGram's Owner/Admin
+// split, so old wildcard or broad permissions cannot survive deployment.
+func limitNamedOperatorPermissions(permissions []string) []string {
+	allowed := make(map[string]struct{})
+	for _, permission := range assignablePermissions() {
+		allowed[permission] = struct{}{}
+	}
+	out := make([]string, 0, len(permissions))
+	seen := make(map[string]struct{})
+	for _, permission := range permissions {
+		if _, ok := allowed[permission]; !ok {
+			continue
+		}
+		if _, dup := seen[permission]; dup {
+			continue
+		}
+		seen[permission] = struct{}{}
+		out = append(out, permission)
+	}
+	return out
+}
 // classifySessionState turns the result of re-reading a named account's row
 // (or the error trying to) into (ok, revoked). ok=false always refuses the
 // request, same fail-closed behavior as before; revoked is the narrower
