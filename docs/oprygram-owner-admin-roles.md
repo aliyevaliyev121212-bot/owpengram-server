@@ -1,42 +1,40 @@
 # OpryGram Owner and Admin roles
 
-This fork keeps OwpenGram's existing admin console. OpryGram uses a strict two-tier policy:
+OpryGram has one separate Owner role and four named Admin levels. The
+four-level policy, Stars self-grant ceilings, cumulative permissions, and
+security requirements are defined in
+[oprygram-four-level-admin-policy.md](oprygram-four-level-admin-policy.md).
 
 ## Owner
 
-The built-in break-glass operator (owpengram) is the Owner. Configure
-TELESRV_ADMIN_UI_PERMISSIONS=* for that login. Owner retains the complete
-console, including operator management, server settings, audit history,
-Premium, NFT usernames, catalog management, gifts, Stars, and all future
-permissions.
+The built-in break-glass operator (`owpengram`) is the Owner. Configure
+`TELESRV_ADMIN_UI_PERMISSIONS=*` for that login. Owner retains complete
+access to the console and all current and future capabilities.
 
-Keep the built-in Owner credential private. Do not create named operator
+Only Owner can manage operator accounts and assign Admin levels. Owner-only
+features include phone-number changes, verification badges, Premium, NFT
+usernames, gift/catalog administration, unrestricted Stars, server settings,
+deployment, secrets, and the complete audit log.
+
+Keep the built-in Owner credential private. Never create named operator
 accounts with wildcard access.
 
-## Admin
+## Admin levels
 
-Named operator accounts are limited to this exact allowlist:
+Named operators must have an explicit level from 1 through 4. Their effective
+permissions are the intersection of the level's server-side allowlist and any
+narrower restrictions set by Owner. A named operator cannot gain Owner
+permissions by editing a request, selecting every checkbox, or changing their
+own level.
 
-- dashboard.read — dashboard overview.
-- accounts.read — find and view accounts.
-- accounts.freeze — ban/unban (freeze/unfreeze) accounts only; no profile, phone, credential, or account-setting edits.
-- moderation.review — review reports and moderation cases.
-- stars.grant — grant Stars without Premium management.
-- stargifts.read — view the gift catalog.
-- stargifts.issue — issue an existing Star Gift without editing/importing the catalog.
+Self-grant ceilings are 2,000 / 5,000 / 10,000 / 25,000 Stars for levels 1 / 2
+/ 3 / 4 respectively. Self-grants remain disabled until a verified link
+between the operator login and an OpryGram user account exists. The backend,
+not the UI, enforces these ceilings and audits every grant.
 
-New named operators start with this Admin preset. Owner may narrow it further.
-The server filters named-account permissions on every request, so legacy
-accounts cannot retain old broad grants after this policy is deployed.
-Owner-only permissions and wildcard access are not assignable to named
-operators. The browser also omits the Full access switch.
+## Deployment status
 
-## Explicitly Owner-only
-
-Named Admin accounts cannot manage operators, server settings, global audit
-logs, Premium plans/refunds, NFT usernames, StarGift catalog contents or packs,
-bots, channels, arbitrary account/profile fields, messages, storage purges,
-broadcast sending, verification configuration, ratings adjustments, or future
-permissions not added to the Admin allowlist.
-
-This is enforced by the server, not just by hiding menu entries.
+The four-level policy is the implementation target. Do not treat this document
+as proof that the database migration, route enforcement, Stars self-grant
+identity link, frontend, or deployment is complete. Those components must be
+implemented and tested together before enabling the feature.
