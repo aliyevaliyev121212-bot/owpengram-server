@@ -117,11 +117,9 @@ const (
 
 // assignablePermissions is the vocabulary the operator-accounts screen offers.
 //
-// The wildcard is deliberately absent: it is meaningful in
-// TELESRV_ADMIN_UI_PERMISSIONS for the break-glass login, but handing "*" to a
-// named account through a UI is how least privilege quietly stops being a
-// thing. An operator who genuinely needs everything gets every entry ticked,
-// which at least leaves a legible record of what was granted.
+// The wildcard is reserved for the built-in Owner login and is never part of
+// the named Admin vocabulary. Named operators cannot be promoted to Owner by
+// ticking every permission or by submitting a handcrafted API request.
 func assignablePermissions() []string {
 	// Named operators are deliberately limited to the Admin role. The built-in
 	// break-glass operator is the Owner and retains configured full access.
