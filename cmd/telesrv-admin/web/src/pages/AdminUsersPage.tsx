@@ -157,22 +157,9 @@ function PermissionChips({ permissions }: { permissions: string[] }) {
   );
 }
 
-// PermissionPicker lists the rights by what they let someone do, split into the
-// section of the console each governs -- twenty-six checkboxes in one run is a
-// wall nobody reads, and the grouping is what makes "what can this person
-// actually touch" answerable at a glance.
-//
-// The raw permission string stays as each row's tooltip, so the screen never
-// hides what is actually being stored.
-//
-// "*" gets its own row rather than a box in the grid below, because
-// assignablePermissions() deliberately leaves it out of the assignable list
-// (cmd/telesrv-admin/security.go) -- without this row an operator holding the
-// wildcard, like the one the first-run wizard creates, renders as every box
-// unticked while Has() answers true for everything, and there is no way to take
-// it away again. While it is on the grid is disabled: normalisePermissions
-// collapses "*" plus anything back to just "*", so ticking a box there would be
-// a no-op the screen would otherwise show as a change.
+// PermissionPicker exposes only the limited Admin permissions returned by the server.
+// Owner-only rights and the Full access wildcard are not present in this editor.
+
 function PermissionPicker({
   available,
   selected,
@@ -198,7 +185,6 @@ function PermissionPicker({
               <button
                 className="btn compact"
                 type="button"
-                disabled={full}
                 onClick={() => onToggleGroup(group.permissions, !all)}
               >
                 {all ? "Clear" : "Select all"}
