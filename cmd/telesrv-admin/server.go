@@ -1410,6 +1410,16 @@ func (s *server) handleGrantStarsAPI(w http.ResponseWriter, r *http.Request) {
 	if !decodeAction(w, r, &body) {
 		return
 	}
+	// Admins can use only the four approved OpryGram Star packages. The
+	// Owner's break-glass session keeps unrestricted amounts.
+	if !permissionsFromContext(r.Context()).Has(permissionAll) {
+		switch body.Amount {
+		case 2000, 5000, 10000, 25000:
+		default:
+			writeAPIError(w, http.StatusBadRequest, "Admin Stars grants must use LEVEL 1, 2, 3 or 4")
+			return
+		}
+	}
 	req := admin.GrantStarsRequest{
 		CommandMeta: s.commandMetaFromAPI(r, body.CommandID, body.Reason, body.Confirm, "grant-stars"),
 		UserID:      body.UserID,
