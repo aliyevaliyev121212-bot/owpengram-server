@@ -79,10 +79,9 @@ func TestEveryAPIRouteDeclaresAScope(t *testing.T) {
 	}
 }
 
-// Every right the account editor offers must be one the routes actually check,
-// and vice versa -- a name in one list and not the other is either a right
-// nobody can be granted or a checkbox that grants nothing.
-func TestAssignablePermissionsMatchWhatRoutesEnforce(t *testing.T) {
+// Named operators are Admins, not Owners. Their editor vocabulary is an
+// intentionally small subset of the panel's complete route permission set.
+func TestAdminPermissionSetContainsOnlyTheLimitedRole(t *testing.T) {
 	assignable := make(map[string]bool, len(assignablePermissions()))
 	for _, p := range assignablePermissions() {
 		if p == permissionSessionOnly {
@@ -100,16 +99,9 @@ func TestAssignablePermissionsMatchWhatRoutesEnforce(t *testing.T) {
 	// misses one half is caught here rather than by an operator who suddenly
 	// cannot open a page.
 	for _, required := range []string{
-		permissionAccountsRead, permissionAccountsManage,
-		permissionChannelsRead, permissionChannelsManage,
-		permissionBotsRead, permissionBotsManage,
-		permissionMessagesRead, permissionMessagesManage,
-		permissionContentRead, permissionContentManage,
-		permissionUsernamesRead, permissionUsernamesManage,
-		permissionStorageRead, permissionStorageManage,
-		permissionBroadcastsRead, permissionBroadcastsSend,
-		permissionModerationReview, permissionDashboardRead,
-		permissionAdminsManage, permissionServerManage,
+		permissionDashboardRead, permissionAccountsRead, permissionAccountsFreeze,
+		permissionModerationReview, permissionStarsGrant, permissionStarGiftsRead,
+		permissionStarGiftsIssue,
 	} {
 		if !assignable[required] {
 			t.Errorf("permission %q is enforced somewhere but cannot be granted", required)
