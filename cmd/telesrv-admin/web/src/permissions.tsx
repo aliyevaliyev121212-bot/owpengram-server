@@ -30,6 +30,9 @@ export const permissionAuditRead = "audit.read";
 // Section rights, in read/manage pairs following the sidebar -- see the const
 // block in security.go, which these must match exactly.
 export const permissionAccountsRead = "accounts.read";
+export const permissionAccountsFreeze = "accounts.freeze";
+export const permissionStarsGrant = "stars.grant";
+export const permissionStarGiftsIssue = "stargifts.issue";
 export const permissionChannelsRead = "channels.read";
 export const permissionBotsRead = "bots.read";
 export const permissionMessagesRead = "messages.read";
@@ -169,6 +172,9 @@ export function ThirdPartyVerificationHiddenGate({
 // instead of silently vanishing from the editor.
 const permissionLabels: Record<string, { title: string; hint: string }> = {
   "accounts.read": { title: "View accounts", hint: "Browse users, their profiles and sessions" },
+  "accounts.freeze": { title: "Ban and unban accounts", hint: "Freeze or unfreeze accounts without editing profiles or credentials" },
+  "stars.grant": { title: "Grant Stars", hint: "Give users Stars using approved preset amounts" },
+  "stargifts.issue": { title: "Give Star Gifts", hint: "Issue gifts from the existing catalog without editing the catalog" },
   "accounts.manage": { title: "Edit accounts", hint: "Change profiles, usernames, freeze and revoke sessions" },
   "channels.read": { title: "View groups and channels", hint: "Browse supergroups and channels" },
   "channels.manage": { title: "Edit groups and channels", hint: "Change settings, usernames and avatars" },
