@@ -48,6 +48,7 @@ import {
   permissionServerManage,
   permissionStarGiftsRead,
   permissionStarGiftsManage,
+  permissionStarGiftsIssue,
   permissionStorageRead,
   permissionUsernamesRead,
   permissionVerificationReview
@@ -178,7 +179,7 @@ export function Routes({ route, navigate }: { route: RouteState; navigate: Navig
     return gate(permissionStarGiftsRead, <StarGiftCatalogPage />);
   }
   if (route.path === "/give-gifts") {
-    return gate(permissionStarGiftsManage, <GiveGiftsPage />);
+    return gate(permissionStarGiftsIssue, <GiveGiftsPage />);
   }
   if (route.path === "/server-settings") {
     return (
